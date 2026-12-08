@@ -3,8 +3,8 @@ extends Node3D
 ## Turns any MapDef + seed into a greybox slide: splash pool, ramps, rest ledges,
 ## camps (checkpoints) and a summit. Straight up +Z for now; curves and tubes later.
 
-signal camp_reached(index: int, respawn: Vector3)
-signal summit_reached
+signal camp_reached(index: int, body: Player)
+signal summit_reached(body: Player)
 
 const RAMP_THICKNESS := 0.6
 const WALL_HEIGHT := 1.6
@@ -67,12 +67,12 @@ func build(p_map: MapDef, seed_value: int) -> void:
 			_platform(centre, size, "dry", "camp")
 			var respawn := centre + Vector3(0, 1.2, 0)
 			camps.append({"zone": zi, "respawn": respawn})
-			_trigger(centre, size, func(): camp_reached.emit(zi, respawn))
+			_trigger(centre, size, func(body: Player): camp_reached.emit(zi, body))
 			p.z += CAMP_LENGTH
 	var top_size := Vector3(14, 1, 12)
 	var top_centre := p + Vector3(0, 0, 6)
 	_platform(top_centre, top_size, "dry", "summit")
-	_trigger(top_centre, top_size, func(): summit_reached.emit())
+	_trigger(top_centre, top_size, func(body: Player): summit_reached.emit(body))
 	summit = top_centre + Vector3(0, 1.2, 0)
 
 
@@ -153,8 +153,11 @@ func _box(xform: Transform3D, size: Vector3, surface: String, colour_key: String
 	return body
 
 
+## Calls on_enter(player) when a climber walks onto it.
 func _trigger(centre: Vector3, size: Vector3, on_enter: Callable) -> void:
 	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2   # players
 	area.position = centre + Vector3(0, 1.0, 0)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -163,7 +166,7 @@ func _trigger(centre: Vector3, size: Vector3, on_enter: Callable) -> void:
 	area.add_child(shape)
 	area.body_entered.connect(func(body: Node3D):
 		if body is Player:
-			on_enter.call())
+			on_enter.call(body))
 	add_child(area)
 
 

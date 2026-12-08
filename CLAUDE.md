@@ -1,6 +1,6 @@
 # Wrong Way Up
 
-Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam later).
+Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam via GodotSteam).
 
 **Read `docs/design.md` at the start of every session.** Add a dated entry to
 `docs/dev-log.md` after each working step.
@@ -11,12 +11,20 @@ Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam later).
 - Never hard-code one map: gameplay reads from the `MapDef`. New maps go in
   `scripts/maps/defs/` and are registered in `scripts/maps/maps.gd`.
 - Shared surface rules live in `scripts/maps/surfaces.gd`.
+- Networking follows Exhibit A: each climber is simulated by its owner; only the host decides
+  run state, via `request_*` → host check → `_ev_*` (reliable, call_local) events. Anything the
+  host decides must be in `Run.state_text()` so the desync checker covers it.
+- Models are built in code with Blender (`tools/blender/`), never hand-made binaries.
 
 ## Run & test
 ```
-godot                                   # play (daily seed, The Big Slide)
-godot -- --map=frozen_flume --seed=42   # pick a map / seed
+godot                                   # menu: solo, LAN / IP, Steam lobby
+godot -- --map=frozen_flume --seed=42   # skip the menu, climb solo
 godot --headless -- --maptest           # builds every map with 5 seeds, checks the course
 godot --headless -- --selftest          # scripted grip / slide / camp checks
+godot --headless -- --nettest-host      # network test: run this...
+godot --headless -- --nettest-join=127.0.0.1   # ...and this at the same time
 ```
-Run both tests after gameplay changes. They print PASS/FAIL and exit 0/1.
+Run the tests after gameplay changes (net test too if it touches networking).
+They print PASS/FAIL and exit 0/1. Headless logs GodotSteam "library not found" errors on
+Linux (only Mac / Windows libraries are bundled); that's expected.

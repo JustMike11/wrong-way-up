@@ -15,7 +15,8 @@ different giant slide.
 - Steam (PC, Steam Deck friendly, controller support)
 - Godot 4.7.2, Jolt physics, GDScript
 - GodotSteam for lobbies, invites, P2P networking, achievements
-- Host-authoritative networking, same pattern as Crowd Hunt / Banger Run
+- Host-authoritative networking, ported from Exhibit A (see Online below)
+- Models built in code with Blender (`tools/blender/`, kit from Exhibit A)
 - Built by vibe coding: one feature per session, test after every change, commit to git
 
 ## Core loop
@@ -108,6 +109,29 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
 Water jets / cannons, timed sprinklers, soap / slime spills, rolling balls and rubber rings,
 sweeper arms, wind gusts, waves (a surge down the slide every so often).
 
+## Online (networking)
+Ported from Exhibit A (which came from Ferrymen):
+- **`Net` autoload** (`scripts/net/net.gd`): one place starts and ends sessions. Solo
+  (OfflineMultiplayerPeer), LAN / IP (ENet, UDP port 24690) or **Steam** (GodotSteam
+  friends-only lobbies, overlay invites, join from the friends list via `+connect_lobby`).
+  GodotSteam is looked up at runtime, so the game still runs without it. Steam app ID 480
+  (Spacewar) until we buy our own (Steam Direct, $100). Max 4 players. Late joiners are turned
+  away for now.
+- **Lobby:** host-authoritative roster (name, colour). The host picks map + seed and starts the
+  run by sending one config `{map, seed, roster}`; every peer builds the same slide from it.
+- **Climbers:** each player's machine simulates its own climber and sends its state 20x a
+  second (position, velocity, look, state flags, grip, teleport epoch). Everyone else plays it
+  back ~0.1 s behind through a **SnapshotBuffer** (interpolation, short extrapolation).
+  Teleports bump an epoch so old packets are dropped.
+- **Run state** (`scripts/game/run.gd`): only the host decides camps, team camp and summit.
+  Climbers request; the host checks the climber's newest position (retrying for 1 s, since the
+  request can beat the position packet) and broadcasts reliable `_ev_*` events. Same code path
+  offline.
+- **Desync check:** the host sends a hash of the run state every 2 s. Clients compare; two
+  mismatches in a row count as a desync (logged with the local state, shown on the HUD).
+- **Test:** `--nettest-host` + `--nettest-join=127.0.0.1` (two processes): lobby, run start,
+  movement both ways, a client camp request, team camp, no desyncs, and a forced desync caught.
+
 ## Run scoring
 Time to summit, number of slide-backs, longest fall, items used. Daily seed leaderboard
 per map (normal and hardcore). Post-run stats screen with funny awards
@@ -126,15 +150,22 @@ armbands; cosmetics later. Each map has its own palette.
    dive, slide on purpose + brake, exhausted state. Numbers still need playtest tuning
 2. Second player: grab player, chain, boost, haul, catch (local test first)
 3. Rest ledges and camps polish, one full Big Slide Zone 1
-4. Online 2–4 players (ENet first, then GodotSteam), map pick in lobby
+4. ✅ Online 2–4 players, ported from Exhibit A: Net autoload (solo / LAN / Steam lobbies +
+   invites), menu + lobby with map pick, SnapshotBuffer playback, host-authoritative run state,
+   desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards, exhausted state
 6. Zones 2–5 as kit pieces, curves and tubes in the builder
 7. Hardcore mode, second real map (Frozen Flume)
 8. Art pass, audio, menus, stats screen, Steam page
 
 ## Code map
-- `scripts/main.gd` picks map + seed, builds the world, spawns the player, checkpoints, tests
-- `scripts/player.gd` first-person climber: grip, wetness, holding vs sliding
+- `scripts/main.gd` boots: menu / lobby, starts runs, test modes
+- `scripts/net/net.gd` (autoload `Net`) sessions, lobby, Steam; `snapshot_buffer.gd` playback
+- `scripts/game/run.gd` one climb: world, climbers, team progress, desync check
+- `scripts/ui/menu.gd` main menu and lobby
+- `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
+- `tools/blender/` model kit (`kit.py`, `textures.py`)
+- `scripts/player.gd` climber: grip, wetness, holding vs sliding, grabbing, network sync
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a greybox course
 - `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from
@@ -149,4 +180,6 @@ armbands; cosmetics later. Each map has its own palette.
 - Prefer building in code / plain-text scenes so changes stay reviewable
 - Small changes, keep the game runnable after every step
 - Never hard-code one map: gameplay reads from the MapDef
-- Run `godot --headless -- --selftest` and `-- --maptest` after gameplay changes
+- Run `godot --headless -- --selftest` and `-- --maptest` after gameplay changes, and the
+  net test after anything that touches networking or run state
+- Anything the host decides goes in `Run.state_text()` so the desync checker covers it

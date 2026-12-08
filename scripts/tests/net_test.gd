@@ -1,0 +1,179 @@
+extends Node
+## Two-process network test over ENet on localhost (pattern from Exhibit A). Run both at once:
+##   godot --headless -- --nettest-host
+##   godot --headless -- --nettest-join=127.0.0.1
+## Both climbers walk up the slide. Checks: the lobby and run start reach the client,
+## movement replicates both ways, a client's camp request reaches the host and is applied
+## everywhere, the desync checker stays quiet in a real run, and it DOES catch a forced desync.
+
+var join_address := ""
+var fails := 0
+var _report: Dictionary = {}
+var _client_id := 0
+
+
+func _ready() -> void:
+	if join_address == "":
+		_run_host.call_deferred()
+	else:
+		_run_client.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	print(("  PASS  " if ok else "  FAIL  ") + what)
+	if not ok:
+		fails += 1
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _run() -> Run:
+	return get_parent().get_node_or_null("Run") as Run
+
+
+func _wait_for(cond: Callable, seconds: float) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while not cond.call() and Time.get_ticks_msec() - t0 < seconds * 1000.0:
+		await get_tree().process_frame
+	return cond.call()
+
+
+# ---------------- Host ----------------
+
+func _run_host() -> void:
+	print("== Wrong Way Up net test (host) ==")
+	Net.my_name = "Host"
+	check(Net.host() == OK, "host on port %d" % Net.port)
+	check(await _wait_for(func(): return Net.roster.size() == 2, 30.0), "client joined the lobby")
+	if fails:
+		_finish()
+		return
+	for id in Net.roster:
+		if id != 1:
+			_client_id = id
+	Net.start_run({"map": "big_slide", "seed": 4242})
+	await _wait(0.5)
+	var r := _run()
+	check(r != null, "run started on host")
+	var theirs: Player = r.climbers.get(_client_id)
+	check(theirs != null and not theirs.is_local, "client's climber exists on host and is driven by the client")
+	_drive(r.local)
+
+	var start_pos := theirs.global_position
+	var moved := 0.0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 5000:
+		await get_tree().process_frame
+		moved = maxf(moved, theirs.global_position.distance_to(start_pos))
+	check(moved > 3.0, "host sees the client's climber move (%.1f m)" % moved)
+
+	# The client walks onto camp 1; the host must accept it and everyone must agree.
+	check(await _wait_for(func(): return int(r.progress.get(_client_id, -1)) == 0, 15.0),
+		"client's camp request reached the host")
+	r.local.teleport(r.slide.camps[0].respawn)
+	check(await _wait_for(func(): return r.team_camp == 0, 5.0), "whole team at camp 1 sets the team camp")
+	await _wait(Run.HASH_EVERY * 2 + 0.5)
+
+	await _ask_report()
+	check(int(_report.get("hash_checks", 0)) >= 3, "client ran desync checks (%d)" % _report.get("hash_checks", 0))
+	check(int(_report.get("desyncs", -1)) == 0, "no desyncs during the run (%d)" % _report.get("desyncs", -1))
+	check(float(_report.get("host_moved", 0.0)) > 3.0, "client sees the host's climber move (%.1f m)" % _report.get("host_moved", 0.0))
+	var same := String(_report.get("state", "")) == r.state_text()
+	check(same, "host and client agree on the run state")
+	if not same:
+		print("    host:   " + r.state_text())
+		print("    client: " + String(_report.get("state", "")))
+
+	# Forced desync: change state on the host only. The checker must catch it.
+	r.progress[1] = 3
+	await _wait(Run.HASH_EVERY * 3 + 0.5)
+	await _ask_report()
+	check(int(_report.get("desyncs", 0)) >= 1, "desync checker catches a forced desync (%d)" % _report.get("desyncs", 0))
+	_finish()
+
+
+func _ask_report() -> void:
+	_report = {}
+	_rq_report.rpc_id(_client_id)
+	await _wait_for(func(): return not _report.is_empty(), 5.0)
+
+
+func _finish() -> void:
+	print("== %s (%d failures) ==" % ["NET TEST PASSED" if fails == 0 else "NET TEST FAILED", fails])
+	if _client_id != 0:
+		_rq_quit.rpc_id(_client_id)
+	await _wait(0.5)
+	get_tree().quit(1 if fails else 0)
+
+
+@rpc("any_peer", "reliable")
+func _report_back(rep: Dictionary) -> void:
+	_report = rep
+
+
+## Autopilot: walk straight up the slide holding grab, pulling up at every ridge.
+func _drive(p: Player) -> void:
+	p.use_input = false
+	p.input_dir = Vector2(0, 1)
+	p.grab_held = true
+
+
+# ---------------- Client ----------------
+
+var _host_start := Vector3.INF
+var _host_moved := 0.0
+var _driving := false
+var _camp_time := 0.0
+
+
+func _run_client() -> void:
+	Net.my_name = "Client"
+	Net.session_ended.connect(func(reason: String):
+		print("client: session ended (%s)" % reason)
+		get_tree().quit(0))
+	if Net.join(join_address) != OK:
+		print("client: could not start ENet client")
+		get_tree().quit(1)
+		return
+	get_tree().create_timer(120.0).timeout.connect(func(): get_tree().quit(1))
+
+
+func _physics_process(delta: float) -> void:
+	if join_address == "":
+		return
+	var r := _run()
+	if r == null or r.local == null:
+		return
+	if not _driving:
+		_driving = true
+		_drive(r.local)
+	var host_climber: Player = r.climbers.get(1)
+	if host_climber:
+		if _host_start == Vector3.INF and r.elapsed > 0.5:
+			_host_start = host_climber.global_position
+		elif _host_start != Vector3.INF:
+			_host_moved = maxf(_host_moved, host_climber.global_position.distance_to(_host_start))
+	if r.local.hanging:
+		r.local.jump_requested = true   # pull up and keep going
+	_camp_time += delta
+	if _camp_time > 6.0 and int(r.progress.get(r.local.owner_peer, -1)) < 0 and int(_camp_time * 10) % 30 == 0:
+		r.local.teleport(r.slide.camps[0].respawn)   # "walk" onto camp 1
+
+
+@rpc("authority", "reliable")
+func _rq_report() -> void:
+	var r := _run()
+	var rep := {"host_moved": _host_moved}
+	if r:
+		rep.hash_checks = r.hash_checks
+		rep.desyncs = r.desyncs
+		rep.state = r.state_text()
+	_report_back.rpc_id(1, rep)
+
+
+@rpc("authority", "reliable")
+func _rq_quit() -> void:
+	print("client: done")
+	get_tree().quit(0)

@@ -6,6 +6,10 @@ extends CharacterBody3D
 ##
 ## Controllers (keyboard, tests, later bots) set the intent fields: input_dir, jump_requested,
 ## grab_held, scramble_held, slide_held, dive_requested.
+##
+## Networking (from Exhibit A's Actor): every climber has an owner peer. The owner simulates
+## it and sends its state ~20x a second; everyone else plays it back through a SnapshotBuffer.
+## Run progress (camps, summit) is decided by the host's Run, never by a climber.
 
 # --- Movement
 const WALK_SPEED := 4.5
@@ -39,6 +43,8 @@ const DIVE_LIFT := 3.0
 const DIVE_COST := 15.0
 
 const MOUSE_SENS := 0.0025
+const SEND_INTERVAL := 0.05          ## 20 state packets a second
+enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16 }
 
 var gravity := 9.8
 var grip := MAX_GRIP
@@ -65,6 +71,18 @@ var yaw := PI                        ## face +Z, up the slide
 var pitch := 0.0
 var camera: Camera3D
 
+# Network
+var owner_peer := 1
+var is_local := true                 ## this machine simulates (and controls) this climber
+var networked := false
+var display_name := "Player"
+var colour := Color(1.0, 0.35, 0.3)
+var tp_epoch := 0                    ## bumped by every teleport; older packets are dropped
+var net_flags := 0                   ## remote climbers: the owner's state flags
+var net_pos := Vector3.INF           ## remote climbers: the newest position the owner sent
+var _snaps := SnapshotBuffer.new()
+var _send_timer := 0.0
+
 var _regrab_timer := 0.0
 var _dive_time := 0.0
 
@@ -80,17 +98,79 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.9
 	add_child(col)
-	camera = Camera3D.new()
-	camera.position.y = 1.6
-	camera.fov = 80
-	add_child(camera)
+	collision_layer = 2   # players
+	collision_mask = 1    # world only, for now (player-player contact comes with co-op moves)
+	if is_local:
+		camera = Camera3D.new()
+		camera.position.y = 1.6
+		camera.fov = 80
+		add_child(camera)
+		camera.current = true
+	else:
+		use_input = false
+		_make_body()
+
+
+## A simple stand-in body for other players: coloured capsule, goggles, name tag.
+func _make_body() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.35
+	cap.height = 1.8
+	body.mesh = cap
+	body.position.y = 0.9
+	body.material_override = mat
+	add_child(body)
+	var goggles := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.5, 0.14, 0.12)
+	goggles.mesh = gm
+	goggles.position = Vector3(0, 1.55, -0.32)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.1, 0.1, 0.15)
+	goggles.material_override = gmat
+	add_child(goggles)
+	var tag := Label3D.new()
+	tag.text = display_name
+	tag.position.y = 2.2
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 48
+	tag.outline_size = 10
+	tag.modulate = colour.lightened(0.3)
+	add_child(tag)
 
 
 func max_grip() -> float:
 	return MAX_GRIP * (1.0 - 0.5 * wetness)
 
 
+## Where this climber really is as far as this machine knows: its own position for the
+## local climber, the newest packet for others (playback runs ~0.1 s behind that).
+func latest_position() -> Vector3:
+	return global_position if is_local or net_pos == Vector3.INF else net_pos
+
+
+func flags() -> int:
+	if not is_local:
+		return net_flags
+	var f := 0
+	if sliding: f |= Flag.SLIDING
+	if hanging: f |= Flag.HANGING
+	if diving: f |= Flag.DIVING
+	if exhausted: f |= Flag.EXHAUSTED
+	if scramble_held and slope_deg > STEEP_DEG and input_dir.y > 0.1: f |= Flag.SCRAMBLING
+	return f
+
+
 func state_name() -> String:
+	if not is_local:
+		for pair in [[Flag.HANGING, "HANGING"], [Flag.EXHAUSTED, "EXHAUSTED"], [Flag.DIVING, "DIVING"],
+				[Flag.SLIDING, "SLIDING"], [Flag.SCRAMBLING, "SCRAMBLING"]]:
+			if net_flags & pair[0]:
+				return pair[1]
+		return ""
 	if hanging:
 		return "HANGING"
 	if exhausted:
@@ -105,6 +185,8 @@ func state_name() -> String:
 
 
 func teleport(pos: Vector3) -> void:
+	tp_epoch += 1
+	_send_timer = 0.0
 	global_position = pos
 	velocity = Vector3.ZERO
 	sliding = false
@@ -144,6 +226,9 @@ func _read_input() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_local:
+		_play_back()
+		return
 	if use_input:
 		_read_input()
 	rotation.y = yaw
@@ -154,6 +239,7 @@ func _physics_process(delta: float) -> void:
 		_hang(delta)
 		jump_requested = false
 		dive_requested = false
+		_send_state(delta)
 		return
 
 	var on_floor := is_on_floor()
@@ -200,6 +286,7 @@ func _physics_process(delta: float) -> void:
 	grab_target = null if exhausted else _find_grab()
 	if grab_held and grab_target and grip > 0.0 and _regrab_timer <= 0.0:
 		_catch(grab_target)
+	_send_state(delta)
 
 
 # --- On the ground ---------------------------------------------------------
@@ -346,3 +433,43 @@ func _floor_surface() -> String:
 			if body and body.has_meta("surface"):
 				return body.get_meta("surface")
 	return surface
+
+
+# --- Network sync --------------------------------------------------------
+
+func _send_state(delta: float) -> void:
+	if not networked:
+		return
+	_send_timer -= delta
+	if _send_timer > 0.0:
+		return
+	_send_timer = SEND_INTERVAL
+	var look := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
+	_st.rpc(tp_epoch, SnapshotBuffer.now(), global_position, velocity, yaw, look, flags(), grip)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _st(epoch: int, t: float, pos: Vector3, vel: Vector3, yaw_value: float, look: Vector3, f: int, grip_value: float) -> void:
+	if multiplayer.get_remote_sender_id() != owner_peer:
+		return  # only the owner may move this climber
+	if epoch < tp_epoch:
+		return  # sent before a teleport we've already applied
+	if epoch > tp_epoch:
+		tp_epoch = epoch  # owner teleported: drop the old path, don't glide across
+		_snaps.clear()
+	_snaps.push(t, pos, vel, yaw_value, look)
+	net_pos = pos
+	net_flags = f
+	grip = grip_value
+
+
+func _play_back() -> void:
+	var s := _snaps.sample()
+	if s.is_empty():
+		return
+	global_position = s[0]
+	velocity = s[1]
+	yaw = s[2]
+	rotation.y = yaw
+	var look: Vector3 = s[3]
+	pitch = asin(clampf(look.y, -1.0, 1.0))

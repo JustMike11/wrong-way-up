@@ -1,5 +1,15 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — 0.2: online + Steam (ported from Exhibit A)
+
+- **From Exhibit A:** `addons/godotsteam` 4.23.2 (Mac + Windows libraries), `scripts/net/snapshot_buffer.gd` (as is), `scripts/net/net.gd` (adapted: co-op roster with colours instead of teams, max 4, host sets map + seed, late joiners turned away), the desync checker pattern, the two-process net test pattern, and the Blender kit (`tools/blender/kit.py`, `textures.py`).
+- **Run** (`scripts/game/run.gd`): built from the host's config. One climber per roster entry (`P<peer>`), team list, clock. Host-authoritative progress: camp / summit requests are checked against the climber's newest position (retried for 1 s), then broadcast as `_ev_camp` / `_ev_summit`. Team camp = the lowest camp everyone has reached; it's where you respawn if you fall off. Run complete when everyone summits.
+- **Climber sync:** owner simulates and sends 20 Hz state (pos, vel, yaw, look, flags, grip, teleport epoch); others play back through the SnapshotBuffer. Remote climbers get a coloured capsule body with goggles and a name tag. Players are on collision layer 2 and don't collide with each other yet.
+- **Desync check:** hash of `Run.state_text()` every 2 s; two mismatches in a row = desync (warning + HUD).
+- **Menu / lobby** (`scripts/ui/menu.gd`): name, map, seed, Play solo, Host on Steam, Host LAN, Join IP, roster, Invite Steam friends, Start. In-run pause panel (Esc): resume, back to lobby (host), leave.
+- **Tests:** tests moved to `scripts/tests/`. Maptest and selftest pass on both maps. Net test passes 12/12 (lobby, run start, movement both ways 25 m / 94 m, client camp request, team camp, 5 hash checks with 0 desyncs, same state, forced desync caught).
+- **Not yet:** Steam not tested in a real lobby (needs the Steam client; the code is Exhibit A's working path); player-player contact and co-op moves (build step 2); our own Steam app ID; Linux GodotSteam libraries.
+
 ## 2026-12-08 — 0.1: climbing feel
 
 - **Grab lines:** `scripts/slide/grab_line.gd`. The builder puts one on every ridge and on the lip where a ramp meets a ledge, camp or the summit. Ridges no longer have collision: they're handholds, so slides carry on over them.
