@@ -1,5 +1,5 @@
 """Procedural textures for the models: wood grain, cardboard, painted steel,
-and worn ink stamps. Pure numpy, run inside Blender (see kit.py).
+and worn ink stamps. Pure numpy, run inside Blender (see build_cargo.py).
 
 Arrays are (height, width, 4) float RGBA in sRGB, bottom row first (Blender's
 pixel order). Stamp artwork (text, arrows, icons) is drawn by rendering flat
@@ -10,16 +10,19 @@ import math
 import os
 import tempfile
 
+import bpy  # first: as a Python module (pip bpy), bmesh only exists after bpy
 import bmesh
-import bpy
 import numpy as np
 
-TMP = tempfile.mkdtemp(prefix="wwu_tex_")
+TMP = tempfile.mkdtemp(prefix="ferrymen_tex_")
 FONTS = {
     "bold": "/System/Library/Fonts/Supplemental/Arial Black.ttf",
     "impact": "/System/Library/Fonts/Supplemental/Impact.ttf",
     "plain": "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
 }
+# Not on a Mac (e.g. building in a Linux sandbox): fall back to DejaVu.
+_LINUX_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONTS = {k: (v if os.path.exists(v) else _LINUX_FONT) for k, v in FONTS.items()}
 
 
 # --- Noise -------------------------------------------------------------------
@@ -205,6 +208,99 @@ def non_slip(color, seed, w=512, h=512, dots=48):
     mottle = fbm(w, h, 5, 5, rng)
     rgb = np.ones((h, w, 3)) * np.asarray(color) * (0.9 + 0.12 * mottle + 0.06 * bumps)[:, :, None]
     return _rgba(rgb), normal_map(bumps, strength=3.0)
+
+
+def metallic_paint(color, seed, w=512, h=512):
+    """Glossy car paint over sheet metal: barely-there mottling, a sparkle of
+    metal flake, and fine orange peel in the relief. Returns (colour, normal
+    map)."""
+    rng = np.random.default_rng(seed)
+    mottle = fbm(w, h, 3, 3, rng)
+    rgb = np.ones((h, w, 3)) * np.asarray(color) * (0.95 + 0.07 * mottle)[:, :, None]
+    flake = rng.random((h, w))
+    rgb = _mix(rgb, np.minimum(np.asarray(color) * 1.35 + 0.08, 1.0), np.where(flake > 0.985, 0.6, 0.0))
+    rgb = _mix(rgb, np.asarray(color) * 0.8, np.where(flake < 0.01, 0.5, 0.0))
+    peel = fbm(w, h, 40, 40, rng, octaves=2)
+    return _rgba(rgb), normal_map(0.6 * peel + 0.1 * flake, strength=0.08)
+
+
+def grained_plastic(color, seed, w=512, h=512, cells=40, strength=0.9):
+    """Moulded plastic with a leather-like grain (dashboards, bumpers,
+    trim): pebbled relief, a slight sheen variation. Returns (colour,
+    normal map)."""
+    rng = np.random.default_rng(seed)
+    pebbles = 1 - np.abs(2 * fbm(w, h, cells, cells, rng, octaves=2) - 1)
+    fine = fbm(w, h, cells * 3, cells * 3, rng, octaves=1)
+    mottle = fbm(w, h, 4, 4, rng)
+    tone = 0.92 + 0.08 * pebbles + 0.05 * (mottle - 0.5)
+    rgb = np.ones((h, w, 3)) * np.asarray(color) * tone[:, :, None]
+    # The colour hardly varies, so a quarter-size image does for it; the
+    # grain is in the normal map.
+    return _rgba(rgb[::4, ::4]), normal_map(pebbles ** 2 + 0.3 * fine, strength=strength)
+
+
+def woven_fabric(color, seed, w=512, h=512, threads=128, stripes=0, strength=1.2):
+    """Upholstery cloth: a twill weave (warp and weft threads a shade
+    apart), soft fuzz, and optionally `stripes` bands of a darker shade
+    along v. Returns (colour, normal map)."""
+    rng = np.random.default_rng(seed)
+    fx = (np.arange(w) / w * threads)[None, :] * np.ones((h, 1))
+    fy = (np.arange(h) / h * threads)[:, None] * np.ones((1, w))
+    i, j = np.floor(fx).astype(int), np.floor(fy).astype(int)
+    warp_on_top = ((i + j) % 4) < 2
+    warp = np.sin(math.pi * (fx - i))
+    weft = np.sin(math.pi * (fy - j))
+    height = np.where(warp_on_top, 0.5 + 0.5 * warp * (0.6 + 0.4 * weft),
+                      0.5 + 0.5 * weft * (0.6 + 0.4 * warp))
+    fuzz = fbm(w, h, w / 3, h / 3, rng, octaves=1)
+    base = np.asarray(color)
+    rgb = np.where(warp_on_top[:, :, None], base * 1.04, base * 0.92)
+    rgb = rgb * (0.78 + 0.26 * height + 0.06 * (fuzz - 0.5))[:, :, None]
+    if stripes:
+        band = (np.floor(np.arange(h) / h * stripes * 2) % 2)[:, None] * np.ones((1, w))
+        rgb = _mix(rgb, rgb * 0.78, band * 0.8)
+    return _rgba(rgb), normal_map(height + 0.2 * fuzz, strength=strength)
+
+
+def tyre_tread(seed, w=1024, h=128, blocks=56):
+    """A road tyre's tread: u runs round the tyre, v across it. Two grooves
+    run round, slanted sipes cut across into blocks. Returns (colour,
+    normal map)."""
+    rng = np.random.default_rng(seed)
+    u = (np.arange(w) / w)[None, :] * np.ones((h, 1))
+    v = (np.arange(h) / h)[:, None] * np.ones((1, w))
+    ribs = np.clip(np.minimum(np.abs(v - 0.34), np.abs(v - 0.66)) / 0.035, 0, 1)
+    # Slanted cuts across the outer ribs, staggered on the middle one.
+    slant = u * blocks + np.where(v < 0.5, v, 1 - v) * 1.4
+    slant = np.where((v > 0.34) & (v < 0.66), u * blocks + 0.5, slant)
+    cuts = np.clip(np.abs((slant % 1.0) - 0.5) / 0.08, 0, 1)
+    height = np.minimum(ribs, np.where((v > 0.1) & (v < 0.9), cuts, 1.0))
+    grain = fbm(w, h, 60, 8, rng, octaves=2)
+    tone = 0.75 + 0.25 * height + 0.08 * (grain - 0.5)
+    rgb = np.ones((h, w, 3)) * np.array((0.07, 0.07, 0.075)) * tone[:, :, None]
+    return _rgba(rgb), normal_map(height + 0.1 * grain, strength=2.2)
+
+
+def rubber(seed, color=(0.07, 0.07, 0.075), w=512, h=512):
+    """Matt moulded rubber: a fine grain, faint mould lines. Returns (colour,
+    normal map)."""
+    rng = np.random.default_rng(seed)
+    grain = fbm(w, h, 120, 120, rng, octaves=2)
+    mottle = fbm(w, h, 5, 5, rng)
+    rgb = np.ones((h, w, 3)) * np.asarray(color) * (0.9 + 0.12 * mottle + 0.08 * (grain - 0.5))[:, :, None]
+    return _rgba(rgb), normal_map(grain, strength=0.2)
+
+
+def prism_lens(color, w=256, h=256, cells=24):
+    """A moulded lamp lens: rows of little domed prisms that break up the
+    light, tinted `color`, lighter on each dome. Returns (colour, normal
+    map)."""
+    fx = (np.arange(w) / w * cells)[None, :] * np.ones((h, 1))
+    fy = (np.arange(h) / h * cells)[:, None] * np.ones((1, w))
+    d = np.hypot(fx - np.floor(fx) - 0.5, fy - np.floor(fy) - 0.5)
+    dome = np.sqrt(np.clip(1 - (2 * d) ** 2, 0, 1))
+    rgb = np.ones((h, w, 3)) * np.asarray(color) * (0.82 + 0.22 * dome)[:, :, None]
+    return _rgba(rgb), normal_map(dome, strength=2.5)
 
 
 # --- Stamp artwork ---------------------------------------------------------------

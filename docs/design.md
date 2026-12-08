@@ -161,7 +161,10 @@ armbands; cosmetics later. Each map has its own palette.
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards, exhausted state
 6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
-   tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes, waterfalls
+   tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes
+6b. ✅ Ferrymen water (foam streaks, ripples, waterfall sheets on wet steps) and first
+   Blender prop set (`tools/blender/build_park.py`, 9 water-park props) dressing pools,
+   camps, summit and sky
 7. Hardcore mode, second real map (Frozen Flume)
 8. Art pass, audio, menus, stats screen, Steam page
 
@@ -171,7 +174,9 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/game/run.gd` one climb: world, climbers, team progress, desync check
 - `scripts/ui/menu.gd` main menu and lobby
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
-- `tools/blender/` model kit (`kit.py`, `textures.py`)
+- `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
+- `scripts/slide/water.gd` + shaders: water surfaces, waterfalls, spray
+- `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
 - `scripts/player.gd` climber: grip, wetness, holding vs sliding, grabbing, network sync
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces

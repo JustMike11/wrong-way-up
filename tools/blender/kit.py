@@ -1,4 +1,5 @@
-"""Shared kit for the model build scripts (from Exhibit A, originally Ferrymen):
+"""Shared kit for the model build scripts (from Ferrymen, where it was written; also used by
+Exhibit A):
 mesh parts with UVs, materials, stamps, merging, GLB export and previews.
 
 Each model is built from parts (one material each) that finish() merges into
@@ -12,11 +13,12 @@ import os
 import random
 import sys
 
+import bpy  # first: as a Python module (pip bpy), bmesh only exists after bpy
 import bmesh
-import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import layout  # noqa: E402
 import textures as tex  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -83,14 +85,22 @@ def material(name, color=(1, 1, 1), roughness=0.8, metallic=0.0, image=None, alp
     return mat
 
 
-def textured(name, maps, roughness=0.6, metallic=0.0, normal_name=None):
+def textured(name, maps, roughness=0.6, metallic=0.0, normal_name=None, alpha=None):
     """A material from a (colour, normal map) pair of arrays (textures.py).
-    Materials passing the same `normal_name` share one normal map image."""
+    Materials passing the same `normal_name` share one normal map image.
+    `alpha` (0..1) makes it evenly see-through, like a tinted lens."""
+    if bpy.data.materials.get("MAT-" + name):
+        return bpy.data.materials["MAT-" + name]
     color, relief = maps
     normal_name = normal_name or name + "_normal"
     normal = bpy.data.images.get(normal_name) or tex.to_image(normal_name, relief, data=True)
-    return material("MAT-" + name, roughness=roughness, metallic=metallic,
-                    image=tex.to_image(name, color), normal=normal)
+    mat = material("MAT-" + name, roughness=roughness, metallic=metallic,
+                   image=tex.to_image(name, color), normal=normal)
+    if alpha is not None:
+        mat.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "BLENDED"
+    return mat
 
 
 # Metres of painted metal covered by one repeat of its texture.
@@ -472,7 +482,7 @@ def fuse(parts, mat, voxel=0.003, smoothing=6, keep=0.25, uv_scale=(0.5, 0.5)):
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bpy.data.meshes.remove(mesh)
-    uv = bm.loops.layers.uv.verify()
+    uv = bm.loops.layers.uv.new(UV)
     for face in bm.faces:
         axis = max(range(3), key=lambda i: abs(face.normal[i]))
         a, b = [i for i in range(3) if i != axis]
@@ -509,6 +519,96 @@ def tube_label(centre, axis, out, radius, angle, w, h, mat, lift=0.0015, columns
     return _add(_object("label", bm), mat, smooth=40)
 
 
+def glass(name, color, alpha=0.35, roughness=0.05):
+    """See-through glass of one tint: exported as a blended material."""
+    mat = material(name, color, roughness=roughness)
+    mat.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    return mat
+
+
+# --- Booleans ----------------------------------------------------------------
+# A cutter is a part taken out of the model: it only shapes others. The faces
+# it cuts into a part take the cutter's material (a window's rubber seal, a
+# cabin's trim), so give it the one those faces should have.
+
+def as_cutter(obj, mat=None):
+    if obj in _parts:
+        _parts.remove(obj)
+    if mat is not None:
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+    obj.hide_render = True
+    obj.hide_viewport = True
+    return obj
+
+
+def boolean(part, cutter, operation="DIFFERENCE"):
+    """Cut `cutter` from `part` (or UNION / INTERSECT), applied by finish()."""
+    mod = part.modifiers.new("Boolean", "BOOLEAN")
+    mod.operation = operation
+    mod.object = cutter
+    mod.solver = "EXACT"
+    mod.material_mode = "TRANSFER"
+    return part
+
+
+def bake(obj):
+    """Apply `obj`'s modifiers (its booleans, bevels) into its mesh, so it
+    can be copied or cut further."""
+    # Hidden objects (cutters) aren't evaluated: show it while baking.
+    hidden = obj.hide_viewport
+    obj.hide_viewport = False
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
+    obj.hide_viewport = hidden
+    obj.modifiers.clear()
+    old = obj.data
+    obj.data = mesh
+    bpy.data.meshes.remove(old)
+    return obj
+
+
+def copy(obj, as_part=True):
+    """A copy of `obj` (modifiers baked), a part unless as_part is False."""
+    dup = obj.copy()
+    dup.data = obj.data.copy()
+    dup.modifiers.clear()
+    dup.hide_viewport = dup.hide_render = False
+    bpy.context.scene.collection.objects.link(dup)
+    if as_part:
+        dup["smooth"] = obj.get("smooth", 0)
+        _parts.append(dup)
+    return dup
+
+
+def prism(points, a0, a1, axis, mat):
+    """A 2D outline (any simple polygon, given anticlockwise) extruded from
+    a0 to a1 along `axis` (0, 1, 2 for X, Y, Z); the outline's two
+    coordinates are the other two axes, in order."""
+    others = [i for i in range(3) if i != axis]
+    bm = bmesh.new()
+    bm.loops.layers.uv.new(UV)
+
+    def vert(p, a):
+        co = [0.0, 0.0, 0.0]
+        co[others[0]], co[others[1]], co[axis] = p[0], p[1], a
+        return bm.verts.new(co)
+
+    lo = [vert(p, a0) for p in points]
+    hi = [vert(p, a1) for p in points]
+    n = len(points)
+    bm.faces.new(list(reversed(lo)))
+    bm.faces.new(hi)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _add(_object("prism", bm), mat)
+
+
 def finish(name, origin=(0, 0, 0)):
     """Merge every part into a single mesh object called `name`, with its
     origin (the point it turns about) at `origin`."""
@@ -527,14 +627,17 @@ def finish(name, origin=(0, 0, 0)):
             mesh.set_sharp_from_angle(angle=math.radians(smooth))
         else:
             mesh.shade_flat()
-        mat = part.data.materials[0]
-        if mat not in mats:
-            mats.append(mat)
+        # A part has one material, unless booleans (see boolean()) gave the
+        # faces they cut their cutter's.
+        own = [m for m in mesh.materials] or [part.data.materials[0]]
+        for mat in own:
+            if mat not in mats:
+                mats.append(mat)
         count = len(bm.faces)
         bm.from_mesh(mesh)
         bm.faces.ensure_lookup_table()
         for face in bm.faces[count:]:
-            face.material_index = mats.index(mat)
+            face.material_index = mats.index(own[min(face.material_index, len(own) - 1)])
         bpy.data.meshes.remove(mesh)
     for part in _parts:
         bpy.data.objects.remove(part)
@@ -576,9 +679,9 @@ def export(objs, name, out_dir):
 def preview(obj, path, direction=(1.0, -1.25, 0.8)):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 48
+    scene.cycles.samples = int(os.environ.get("PREVIEW_SAMPLES", "48"))
     scene.cycles.use_denoising = True
-    scene.render.resolution_x = scene.render.resolution_y = 800
+    scene.render.resolution_x = scene.render.resolution_y = int(os.environ.get("PREVIEW_SIZE", "800"))
     if not scene.world:
         scene.world = bpy.data.worlds.new("World")
         scene.world.use_nodes = True
@@ -606,9 +709,10 @@ def preview(obj, path, direction=(1.0, -1.25, 0.8)):
     print(f"PREVIEW {path}")
 
 
-def run(builders, out_dir):
+def run(builders, category):
     """Build and export each model named on the command line (all of
-    `builders` if none), previewing them with --preview DIR."""
+    `builders` if none) to its folder in assets/models/<category>/ (see
+    layout.py), previewing them with --preview DIR."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     preview_dir = None
     if "--preview" in argv:
@@ -618,9 +722,10 @@ def run(builders, out_dir):
     for name in argv or list(builders):
         reset_scene()
         objs = builders[name]()
-        export(objs, name, os.path.join(ROOT, out_dir))
+        export(objs, name, layout.model_dir(category, name))
         obj = objs[0] if isinstance(objs, list) else objs
         if preview_dir:
             preview(obj, os.path.join(preview_dir, name + ".png"))
             preview(obj, os.path.join(preview_dir, name + "_back.png"), (-1.0, 1.25, 0.8))
-            preview(obj, os.path.join(preview_dir, name + "_side.png"), (1.0, -0.05, 0.12))
+            if not os.environ.get("PREVIEW_QUICK"):
+                preview(obj, os.path.join(preview_dir, name + "_side.png"), (1.0, -0.05, 0.12))

@@ -77,3 +77,15 @@
 - **Tests:** `--maptest` (every map × 5 seeds) and `--selftest` (grip drain, slide, stop, regen, camp) both pass on both maps.
 - **Not yet:** grabbing, co-op moves, hazards, items, networking.
 - **Next:** climbing feel (step 1): grab ridges and edges, scramble, dive, tune the numbers.
+
+## 2026-12-08 — 0.5 Ferrymen water + Blender model pipeline
+- Water rewritten in Ferrymen's style: scrolling stretched foam streaks + ripple normals
+  (`scripts/slide/water.gdshader`), curved transparent waterfall sheets on wet steps
+  (`waterfall.gdshader`), foam/ripple/caustic textures from `tools/water/make_water_textures.py`.
+- Ferrymen's Blender kit (`tools/blender/kit.py`, `textures.py`) + the cc-blender skills in
+  `.agents/skills/`. New `tools/blender/build_park.py` builds 9 props (duck, swim ring, beach ball,
+  parasol, lounger, lifeguard chair, palm, flag pole, sign) → `assets/models/park/<name>/<name>.glb`.
+  Workflow: build → Cycles preview render → look at it → fix the script → rebuild.
+- `Dressing` loads the GLBs when present and falls back to primitives.
+- Tests: maptest, selftest, net test all PASS.
+- Known: spray particles still render greyish.

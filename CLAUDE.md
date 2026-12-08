@@ -15,6 +15,9 @@ Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam via GodotStea
   run state, via `request_*` → host check → `_ev_*` (reliable, call_local) events. Anything the
   host decides must be in `Run.state_text()` so the desync checker covers it.
 - Models are built in code with Blender (`tools/blender/`), never hand-made binaries.
+  Build + preview: `python3.11 tools/blender/build_park.py -- --preview /tmp/prev [names]`
+  (pip bpy 4.2 for python3.11). Look at the preview PNGs, fix the script, rebuild, then
+  `godot --headless --import`. Blender skills live in `.agents/skills/`.
 
 ## Run & test
 ```

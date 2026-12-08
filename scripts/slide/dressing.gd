@@ -2,7 +2,8 @@ class_name Dressing
 extends Node3D
 ## Props that make the slide look like a place: water park in the sky (or frozen mountain).
 ## Looks only: no collision, and its own random stream, so it never changes the layout.
-## Built from primitives for now; real models come from the Blender kit in the art pass.
+## Models come from tools/blender/build_park.py (Ferrymen's kit) when they've been built; any
+## that are missing fall back to simple primitives, so the game always runs.
 
 const BRIGHTS := [Color(1.0, 0.3, 0.3), Color(1.0, 0.6, 0.15), Color(1.0, 0.85, 0.2), Color(1.0, 0.45, 0.75),
 	Color(0.45, 0.85, 0.3), Color(0.6, 0.45, 1.0), Color(0.2, 0.8, 0.85)]
@@ -171,7 +172,31 @@ func _small_thing(pos: Vector3) -> void:
 
 # --- Props --------------------------------------------------------------------
 
-func _ring(radius: float, colour: Color) -> MeshInstance3D:
+## A built model (assets/models/<category>/<name>/<name>.glb), or null if it hasn't been built.
+func _model(category: String, name: String, scale_by := 1.0) -> Node3D:
+	var path := "res://assets/models/%s/%s/%s.glb" % [category, name, name]
+	if not ResourceLoader.exists(path):
+		return null
+	var n := (load(path) as PackedScene).instantiate() as Node3D
+	n.scale = Vector3.ONE * scale_by
+	add_child(n)
+	return n
+
+
+## Wrap a bottom-origin model so the wrapper's origin is at its centre (things placed by
+## their middle: balls, rings floating).
+func _centred(model: Node3D, half_height: float) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	model.reparent(root, false)
+	model.position = Vector3.DOWN * half_height
+	return root
+
+
+func _ring(radius: float, colour: Color) -> Node3D:
+	var built := _model("park", "rubber_ring", radius / 0.55)
+	if built:
+		return _centred(built, 0.15 * radius / 0.55)
 	var t := TorusMesh.new()
 	t.outer_radius = radius
 	t.inner_radius = radius * 0.52
@@ -187,7 +212,10 @@ func _ring(radius: float, colour: Color) -> MeshInstance3D:
 	return mi
 
 
-func _beach_ball(radius: float) -> MeshInstance3D:
+func _beach_ball(radius: float) -> Node3D:
+	var built := _model("park", "beach_ball", radius / 0.5)
+	if built:
+		return _centred(built, radius)
 	var s := SphereMesh.new()
 	s.radius = radius
 	s.height = radius * 2
@@ -202,6 +230,9 @@ func _beach_ball(radius: float) -> MeshInstance3D:
 
 
 func _duck(size: float) -> Node3D:
+	var built := _model("park", "rubber_duck", size * 1.15)
+	if built:
+		return built
 	var root := Node3D.new()
 	add_child(root)
 	var yellow := _mat(Color(1.0, 0.85, 0.15))
@@ -231,6 +262,11 @@ func _duck(size: float) -> Node3D:
 
 
 func _umbrella(pos: Vector3, radius: float) -> void:
+	var built := _model("park", "parasol", radius / 1.5)
+	if built:
+		built.position = pos
+		built.rotation.y = rng.randf() * TAU
+		return
 	var pole := _cylinder(0.05, 2.4, _mat(Color.WHITE))
 	pole.position = pos + Vector3.UP * 1.2
 	var canopy := MeshInstance3D.new()
@@ -251,6 +287,11 @@ func _umbrella(pos: Vector3, radius: float) -> void:
 
 
 func _lounger(pos: Vector3, heading: Vector3) -> void:
+	var built := _model("park", "lounger")
+	if built:
+		built.position = pos
+		built.rotation.y = atan2(heading.x, heading.z) + PI / 2
+		return
 	var root := Node3D.new()
 	add_child(root)
 	root.position = pos
@@ -267,6 +308,12 @@ func _lounger(pos: Vector3, heading: Vector3) -> void:
 
 
 func _lifeguard_chair(pos: Vector3, heading: Vector3) -> void:
+	var built := _model("park", "lifeguard_chair")
+	if built:
+		built.position = pos
+		built.rotation.y = atan2(heading.x, heading.z)
+		_umbrella(pos + Vector3.UP * 2.65, 0.9)
+		return
 	var root := Node3D.new()
 	add_child(root)
 	root.position = pos
@@ -289,6 +336,11 @@ func _lifeguard_chair(pos: Vector3, heading: Vector3) -> void:
 
 
 func _palm(pos: Vector3) -> void:
+	var built := _model("park", "palm", rng.randf_range(0.9, 1.15))
+	if built:
+		built.position = pos
+		built.rotation.y = rng.randf() * TAU
+		return
 	var pot := _cylinder(0.45, 0.6, _mat(Color(0.8, 0.42, 0.25)))
 	pot.position = pos + Vector3.UP * 0.3
 	var bark := _mat(Color(0.55, 0.38, 0.22))
@@ -308,8 +360,12 @@ func _palm(pos: Vector3) -> void:
 
 
 func _flag(pos: Vector3, colour: Color) -> void:
-	var pole := _cylinder(0.04, 3.2, _mat(Color.WHITE))
-	pole.position = pos + Vector3.UP * 1.6
+	var built := _model("park", "flag_pole")
+	if built:
+		built.position = pos
+	else:
+		var pole := _cylinder(0.04, 3.2, _mat(Color.WHITE))
+		pole.position = pos + Vector3.UP * 1.6
 	var flag := MeshInstance3D.new()
 	var q := PlaneMesh.new()
 	q.size = Vector2(1.1, 0.7)
@@ -330,9 +386,16 @@ func _sign(pos: Vector3, heading: Vector3, text: String, colour: Color) -> void:
 	root.position = pos
 	root.rotation.y = atan2(heading.x, heading.z) + PI
 	var width := maxf(2.0, text.length() * 0.17)
-	_box_at(root, Vector3(width, 0.7, 0.1), Vector3(0, 2.0, 0), _mat(colour))
-	for x in [-width / 2 + 0.15, width / 2 - 0.15]:
-		_box_at(root, Vector3(0.08, 1.7, 0.08), Vector3(x, 0.85, 0), _mat(Color.WHITE))
+	var built := _model("park", "sign_board")
+	if built:
+		built.reparent(root, false)
+		built.scale = Vector3(width / 2.0, 1.0, 1.0)
+		# The board's face, painted the sign's colour.
+		_box_at(root, Vector3(width - 0.12, 0.58, 0.1), Vector3(0, 2.0, 0), _mat(colour))
+	else:
+		_box_at(root, Vector3(width, 0.7, 0.1), Vector3(0, 2.0, 0), _mat(colour))
+		for x in [-width / 2 + 0.15, width / 2 - 0.15]:
+			_box_at(root, Vector3(0.08, 1.7, 0.08), Vector3(x, 0.85, 0), _mat(Color.WHITE))
 	# Text on both faces, so the sign reads from either side.
 	for face in [-1.0, 1.0]:
 		var label := Label3D.new()

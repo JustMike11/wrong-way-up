@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "skills": {
+    "animation-quality-gate": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/animation-quality-gate/SKILL.md",
+      "computedHash": "85bf95ecac68077763aee57dece0f65be187ed07004474c23cab52a0eb42810d"
+    },
+    "atlas-uv-fitting": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/atlas-uv-fitting/SKILL.md",
+      "computedHash": "2c445abcde39c9c82db026af3395bfe5f80d690bac1cbcfbc07f51748e511d81"
+    },
+    "blender-animation": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-animation/SKILL.md",
+      "computedHash": "9e93ff0c414012d178499ae6539aab019e201c9c9e52ca44cb5366822f29b283"
+    },
+    "blender-cameras": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-cameras/SKILL.md",
+      "computedHash": "77588f6ab83190e4194ba0d0edeec17f3126796b2c04284b8930c4b8d674c3b1"
+    },
+    "blender-export": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-export/SKILL.md",
+      "computedHash": "001aa705fbe642d53e7bb27332715b1ab4448f0ab6783e029123654009d91ebe"
+    },
+    "blender-lighting": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-lighting/SKILL.md",
+      "computedHash": "96a78dc02fe28689f402eea1f6dfa437e6cbe66d5af5cc5f87939b921154e8c9"
+    },
+    "blender-materials": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-materials/SKILL.md",
+      "computedHash": "3b49bf55ca93eeaee2d4bd4b2ad323961e52f10cdebe913be10b82e9ae8a4917"
+    },
+    "blender-modeling": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-modeling/SKILL.md",
+      "computedHash": "66d23a57c0e11cdc21d9d06494810534354ad063c425e5848894927453ddcbd2"
+    },
+    "blender-pro-workflow": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-pro-workflow/SKILL.md",
+      "computedHash": "58cce30305755cd0229996834fb9e7b7ee43f0565f7c05984cff335ec68bcd27"
+    },
+    "blender-rendering": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-rendering/SKILL.md",
+      "computedHash": "585319b5547e7b458747fa5a1044f96421bf944f853cf0674e453fe2c7f113e4"
+    },
+    "blender-skill-harmonizer": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-skill-harmonizer/SKILL.md",
+      "computedHash": "9d7e0e8d0974a9b4e0b577ff69d9c90803bf4256f552734ab1de7b40f26b2175"
+    },
+    "blender-uv-texturing": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-uv-texturing/SKILL.md",
+      "computedHash": "0e5c2485537569441a41e0acbd12d7c596d8600426e892d4e9ff32c4aa39175e"
+    },
+    "closed-surface-uv-coverage": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/closed-surface-uv-coverage/SKILL.md",
+      "computedHash": "d61e2efab919e625621fc4376a4d695b28f29d63e1172cf4ab8f5284516ba8d7"
+    },
+    "contour-to-mesh": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/contour-to-mesh/SKILL.md",
+      "computedHash": "73afa0ecd7d0773daf1164f28f681f44d716dacfe0e65c84ecd146ae88750c4c"
+    },
+    "fit-repair-optimizer": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/fit-repair-optimizer/SKILL.md",
+      "computedHash": "beb7c9b244de44cc6935fe6bfef324168bc8f1dc2e3ce038371b71f8148c1141"
+    },
+    "landmark-fit-repair": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/landmark-fit-repair/SKILL.md",
+      "computedHash": "8ed485f94a9d0bc4d239b4c167448ae702f997fa303ffbd7d2a4a4229da62039"
+    },
+    "mascot-logo-reconstruction": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/mascot-logo-reconstruction/SKILL.md",
+      "computedHash": "054db03c3df09c87999d90c71e2c78ac54ab0baefe2d80f35eee06bef9486ba2"
+    },
+    "multiview-constraint-solver": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/multiview-constraint-solver/SKILL.md",
+      "computedHash": "413f2745de6d93bed21f939447f0bf0b45d55ab35d6f2d54d2b4299d7735db78"
+    },
+    "multiview-fit-loop": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/multiview-fit-loop/SKILL.md",
+      "computedHash": "9bba79c4aa91d7b2bc1e7d40a7db65f3c232bb68ce24496b7fa9a5723da3ff0c"
+    },
+    "orbital-hud-motion": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/orbital-hud-motion/SKILL.md",
+      "computedHash": "306d47abcc2c7982cb04f5a284502451374fb063542232a7969d4b3db3ccad51"
+    },
+    "orthographic-registration": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/orthographic-registration/SKILL.md",
+      "computedHash": "3b0f132197eca90b737b326ab45ccfbb38a78efb137b67f21de389cadb48f5a9"
+    },
+    "quality-refinement-autoloop": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/quality-refinement-autoloop/SKILL.md",
+      "computedHash": "690a8ff227dfb2788d9fc7809a084f67dd24827531cdd3b8d3c1030060cb5c75"
+    },
+    "reference-analysis-validator": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/reference-analysis-validator/SKILL.md",
+      "computedHash": "7537d23a6c9dc5f47708ccf947aad81fa807f8ca31f5b01385b2049ea5694688"
+    },
+    "reference-look-calibration": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/reference-look-calibration/SKILL.md",
+      "computedHash": "79e3a7ff796f84f81e7903a91f4d472f389c53ab153fef4d03ab98881da16fe8"
+    },
+    "reference-to-3d": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/reference-to-3d/SKILL.md",
+      "computedHash": "8b34d96821b649394bb9c4dba68e9dd75959318ae2819e7550f183e85a68f894"
+    },
+    "source-part-segmentation": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/source-part-segmentation/SKILL.md",
+      "computedHash": "5dbe9fb4f9ec59c18f97abf60428d14014313ee942a06101e05edf807d45b3b3"
+    },
+    "text-to-blender": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/text-to-blender/SKILL.md",
+      "computedHash": "7f08f2bf36426091ccad980b11bd1aa6a733271ac729fcae618bf43e4816b5ee"
+    },
+    "texture-driven-mesh-fitting": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/texture-driven-mesh-fitting/SKILL.md",
+      "computedHash": "d112f07387f5870bb33b0caf6f36f1299d1950f157da45690be3322f39b5b0e3"
+    },
+    "texture-state-animation": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/texture-state-animation/SKILL.md",
+      "computedHash": "797ff9f6ff06bebd5486faa8fbd561d550f58dde661297831617f28e034f6d10"
+    },
+    "wireframe-to-3d": {
+      "source": "roble3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/wireframe-to-3d/SKILL.md",
+      "computedHash": "e384ba7cc43426be5e3246d1ee8ffd3a2f322d44c7b45c49a827b30361c1722c"
+    }
+  }
+}
