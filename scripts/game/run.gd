@@ -70,6 +70,7 @@ func setup(cfg: Dictionary) -> void:
 		c.display_name = String(p.get("name", "Player"))
 		c.colour = p.get("colour", Color.WHITE)
 		c.gravity = map.gravity
+		c.slide = slide
 		add_child(c)
 		climbers[peer] = c
 		progress[peer] = -1

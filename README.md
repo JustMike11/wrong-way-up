@@ -16,7 +16,8 @@ Open the folder in Godot 4.7.2 and press Play, or run `godot` in this folder. Th
 | Mouse / WASD | look / move |
 | Shift | scramble (faster uphill, burns grip) |
 | Space | jump; pull up when hanging |
-| Hold E or right mouse | grab ridges and ledge lips, catch yourself mid-slide |
+| Hold E or right mouse | grab ridges, ledge lips and teammates; catch yourself or a teammate mid-slide; on a ledge, haul up a teammate below |
+| Q | brace: a teammate can jump off you |
 | F | dive up the slope |
 | C / Ctrl | slide down on purpose (let go to brake) |
 | Esc | free the mouse / pause panel |

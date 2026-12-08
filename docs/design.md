@@ -60,9 +60,9 @@ to the bottom. Rarer items. Whole team at the bottom = run over. Separate leader
 |---|---|
 | **Grab player** | Hold a teammate's hand / ankle. Their weight drains your grip faster |
 | **Human chain** | Anchor holds a ridge, others hang below and climb over each other |
-| **Boost** | Crouch; a teammate steps off your back for a big jump |
-| **Haul** | From a ledge, pull a dangling teammate up (costs a lot of grip) |
-| **Catch** | Grab someone sliding past you. Timing-based, can drag you down too |
+| **Boost** | Brace (Q) to crouch; a teammate jumps off you for a big jump |
+| **Haul** | From a ledge, press E to pull up a teammate hanging below (costs a lot of grip) |
+| **Catch** | Hold grab as someone slides past: you hold them (they don't need grip). Can drag you down too |
 | **Carry / drag** | Move an exhausted teammate to a ledge to recover |
 | **Rope throw** | With a rope item, anchor at the top and let others climb it |
 
@@ -148,7 +148,9 @@ armbands; cosmetics later. Each map has its own palette.
    two maps (Big Slide + Frozen Flume placeholder), `--selftest` and `--maptest`
 1. ✅ Climbing feel: grab ridges and lips (hang, shimmy, pull up, catch mid-slide), scramble,
    dive, slide on purpose + brake, exhausted state. Numbers still need playtest tuning
-2. Second player: grab player, chain, boost, haul, catch (local test first)
+2. ✅ Co-op moves: grab a teammate / chains, climb over, brace + boost, haul, catch a
+   teammate (held climbers don't drop), all working across the network. Carry / drag and
+   rope throw still to do
 3. Rest ledges and camps polish, one full Big Slide Zone 1
 4. ✅ Online 2–4 players, ported from Exhibit A: Net autoload (solo / LAN / Steam lobbies +
    invites), menu + lobby with map pick, SnapshotBuffer playback, host-authoritative run state,

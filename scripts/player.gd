@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## A climber. Grip is stamina; wetness lowers max grip.
 ## On a slope you hold on while you have grip; at zero grip (or on slime) you slide.
 ## Grab (hold) catches ridges and ledge lips: hang, shimmy, pull up, or catch yourself mid-slide.
+## Co-op: grab a teammate (chains), climb over them, brace (Q) so they can jump off you,
+## haul a hanging teammate up onto a ledge, or catch a teammate sliding past.
 ##
 ## Controllers (keyboard, tests, later bots) set the intent fields: input_dir, jump_requested,
 ## grab_held, scramble_held, slide_held, dive_requested.
@@ -10,6 +12,8 @@ extends CharacterBody3D
 ## Networking (from Exhibit A's Actor): every climber has an owner peer. The owner simulates
 ## it and sends its state ~20x a second; everyone else plays it back through a SnapshotBuffer.
 ## Run progress (camps, summit) is decided by the host's Run, never by a climber.
+## Co-op moves between climbers are messages to the other climber's owner (`_tell`), who
+## applies them to their own climber, so each climber still has exactly one simulator.
 
 # --- Movement
 const WALK_SPEED := 4.5
@@ -41,10 +45,26 @@ const REGRAB_DELAY := 0.3
 const DIVE_SPEED := 8.0
 const DIVE_LIFT := 3.0
 const DIVE_COST := 15.0
+# --- Co-op
+const PLAYER_REACH := 1.6            ## grab a teammate's legs from your middle
+const HANG_BELOW_PLAYER := 1.3       ## how far down the slope you hang from a teammate
+const LOAD_DRAIN := 5.0              ## extra grip/s for each teammate hanging on you
+const CLIMB_OVER_COST := 14.0
+const STEPPED_ON_COST := 8.0         ## what being climbed over costs the anchor
+const BRACE_DRAIN := 3.0
+const BOOST_RANGE := 1.5
+const BOOST_UP := 6.5                ## jump off a bracing teammate: up...
+const BOOST_ALONG := 4.0             ## ...and up the slope
+const BOOST_COST := 12.0             ## what a boost costs the one bracing
+const HAUL_RANGE := 3.0
+const HAUL_COST := 25.0
+const CATCH_PLAYER_RANGE := 2.0
+const CATCH_PLAYER_COOLDOWN := 0.6
 
 const MOUSE_SENS := 0.0025
 const SEND_INTERVAL := 0.05          ## 20 state packets a second
-enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16 }
+enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32 }
+const GROUP := "climbers"
 
 var gravity := 9.8
 var grip := MAX_GRIP
@@ -56,7 +76,10 @@ var diving := false
 var exhausted := false               ## let go with no grip: no grabbing until GRIP_RECOVER
 var hanging: GrabLine = null
 var hang_offset := 0.0
-var grab_target: GrabLine = null     ## what a grab would catch right now (for the HUD)
+var grab_target: Node = null         ## what a grab would catch now: a GrabLine or a Player (HUD)
+var hanging_player: Player = null    ## the teammate you're hanging on (chains)
+var bracing := false                 ## crouched so a teammate can jump off you
+var slide: SlideBuilder              ## the course (for slope directions); set by Run
 
 ## Intent: x = strafe right, y = forward. Set from input, or by tests / bots.
 var input_dir := Vector2.ZERO
@@ -65,7 +88,10 @@ var grab_held := false
 var scramble_held := false
 var slide_held := false
 var dive_requested := false
+var brace_held := false
+var grab_pressed := false            ## grab went down this frame (haul / catch a teammate)
 var use_input := true
+var has_camera := true               ## false for extra local climbers (tests, stand-ins)
 
 var yaw := PI                        ## face +Z, up the slide
 var pitch := 0.0
@@ -80,11 +106,16 @@ var colour := Color(1.0, 0.35, 0.3)
 var tp_epoch := 0                    ## bumped by every teleport; older packets are dropped
 var net_flags := 0                   ## remote climbers: the owner's state flags
 var net_pos := Vector3.INF           ## remote climbers: the newest position the owner sent
+var net_holding := 0                 ## remote climbers: peer of the teammate they hang on (0 = none)
 var _snaps := SnapshotBuffer.new()
 var _send_timer := 0.0
 
 var _regrab_timer := 0.0
 var _dive_time := 0.0
+var _catch_cooldown := 0.0
+var _air_time := 0.0                 ## just jumped: airborne, even if still touching the slope
+var _held := false                   ## caught by a teammate: they hold you, no need to hold grab
+var _body: Node3D
 
 
 func _ready() -> void:
@@ -99,20 +130,24 @@ func _ready() -> void:
 	col.position.y = 0.9
 	add_child(col)
 	collision_layer = 2   # players
-	collision_mask = 1    # world only, for now (player-player contact comes with co-op moves)
-	if is_local:
+	collision_mask = 1    # world only: co-op moves are explicit, so climbers don't shove each other
+	add_to_group(GROUP)
+	if not is_local:
+		use_input = false
+	if is_local and has_camera:
 		camera = Camera3D.new()
 		camera.position.y = 1.6
 		camera.fov = 80
 		add_child(camera)
 		camera.current = true
 	else:
-		use_input = false
 		_make_body()
 
 
 ## A simple stand-in body for other players: coloured capsule, goggles, name tag.
 func _make_body() -> void:
+	_body = Node3D.new()
+	add_child(_body)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = colour
 	var body := MeshInstance3D.new()
@@ -122,7 +157,7 @@ func _make_body() -> void:
 	body.mesh = cap
 	body.position.y = 0.9
 	body.material_override = mat
-	add_child(body)
+	_body.add_child(body)
 	var goggles := MeshInstance3D.new()
 	var gm := BoxMesh.new()
 	gm.size = Vector3(0.5, 0.14, 0.12)
@@ -131,7 +166,7 @@ func _make_body() -> void:
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = Color(0.1, 0.1, 0.15)
 	goggles.material_override = gmat
-	add_child(goggles)
+	_body.add_child(goggles)
 	var tag := Label3D.new()
 	tag.text = display_name
 	tag.position.y = 2.2
@@ -152,12 +187,33 @@ func latest_position() -> Vector3:
 	return global_position if is_local or net_pos == Vector3.INF else net_pos
 
 
+func is_hanging() -> bool:
+	return hanging != null or hanging_player != null
+
+
+## Peer of the teammate this climber hangs on, 0 if none (works for remote climbers too).
+func holding_peer() -> int:
+	if not is_local:
+		return net_holding
+	return hanging_player.owner_peer if hanging_player else 0
+
+
+## How many teammates are hanging on this climber right now.
+func load_count() -> int:
+	var n := 0
+	for c in get_tree().get_nodes_in_group(GROUP):
+		if c != self and (c as Player).holding_peer() == owner_peer:
+			n += 1
+	return n
+
+
 func flags() -> int:
 	if not is_local:
 		return net_flags
 	var f := 0
 	if sliding: f |= Flag.SLIDING
-	if hanging: f |= Flag.HANGING
+	if is_hanging(): f |= Flag.HANGING
+	if bracing: f |= Flag.BRACING
 	if diving: f |= Flag.DIVING
 	if exhausted: f |= Flag.EXHAUSTED
 	if scramble_held and slope_deg > STEEP_DEG and input_dir.y > 0.1: f |= Flag.SCRAMBLING
@@ -166,13 +222,17 @@ func flags() -> int:
 
 func state_name() -> String:
 	if not is_local:
-		for pair in [[Flag.HANGING, "HANGING"], [Flag.EXHAUSTED, "EXHAUSTED"], [Flag.DIVING, "DIVING"],
+		for pair in [[Flag.HANGING, "HANGING"], [Flag.BRACING, "BRACING"], [Flag.EXHAUSTED, "EXHAUSTED"], [Flag.DIVING, "DIVING"],
 				[Flag.SLIDING, "SLIDING"], [Flag.SCRAMBLING, "SCRAMBLING"]]:
 			if net_flags & pair[0]:
 				return pair[1]
 		return ""
+	if hanging_player:
+		return "ON %s" % hanging_player.display_name.to_upper()
 	if hanging:
 		return "HANGING"
+	if bracing:
+		return "BRACING"
 	if exhausted:
 		return "EXHAUSTED"
 	if diving:
@@ -193,6 +253,9 @@ func teleport(pos: Vector3) -> void:
 	diving = false
 	exhausted = false
 	hanging = null
+	hanging_player = null
+	_held = false
+	bracing = false
 
 
 func reset_intent() -> void:
@@ -202,6 +265,8 @@ func reset_intent() -> void:
 	scramble_held = false
 	slide_held = false
 	dive_requested = false
+	brace_held = false
+	grab_pressed = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -221,6 +286,8 @@ func _read_input() -> void:
 	jump_requested = jump_requested or Input.is_action_just_pressed("jump")
 	dive_requested = dive_requested or Input.is_action_just_pressed("dive")
 	grab_held = Input.is_action_pressed("grab")
+	grab_pressed = grab_pressed or Input.is_action_just_pressed("grab")
+	brace_held = Input.is_action_pressed("brace")
 	scramble_held = Input.is_action_pressed("scramble")
 	slide_held = Input.is_action_pressed("slide")
 
@@ -232,14 +299,27 @@ func _physics_process(delta: float) -> void:
 	if use_input:
 		_read_input()
 	rotation.y = yaw
-	camera.rotation.x = pitch
+	if camera:
+		camera.rotation.x = pitch
 	_regrab_timer = maxf(0.0, _regrab_timer - delta)
+	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
+	_air_time = maxf(0.0, _air_time - delta)
 
-	if hanging:
+	# Teammates hanging on you drain your grip (less when you're standing on flat ground).
+	var load := load_count()
+	if load > 0:
+		var flat := is_on_floor() and slope_deg <= STEEP_DEG and not is_hanging()
+		grip = maxf(0.0, grip - LOAD_DRAIN * load * (0.4 if flat else 1.0) * delta)
+
+	if is_hanging():
+		bracing = false
 		_hang(delta)
+		_try_catch_teammate()
 		jump_requested = false
 		dive_requested = false
+		grab_pressed = false
 		_send_state(delta)
+		_pose_body()
 		return
 
 	var on_floor := is_on_floor()
@@ -258,8 +338,13 @@ func _physics_process(delta: float) -> void:
 	if wish.length() > 1.0:
 		wish = wish.normalized()
 	wish *= WALK_SPEED
+	bracing = brace_held and on_floor and not sliding
+	if bracing:
+		wish = Vector3.ZERO
+		if slope_deg > STEEP_DEG:
+			grip = maxf(0.0, grip - BRACE_DRAIN * delta)
 
-	if not on_floor or (diving and _dive_time < 0.2):
+	if not on_floor or (diving and _dive_time < 0.2) or _air_time > 0.0:
 		velocity.y -= gravity * delta
 		var air_control := 1.0 if diving else 3.0
 		velocity.x = move_toward(velocity.x, wish.x, air_control * delta)
@@ -271,10 +356,15 @@ func _physics_process(delta: float) -> void:
 
 	if dive_requested and on_floor and not sliding and grip >= DIVE_COST:
 		_dive(n if slope_deg > STEEP_DEG else Vector3.UP, flat_basis)
-	elif jump_requested and on_floor and not sliding:
-		velocity.y = JUMP_VELOCITY
-		if slope_deg > STEEP_DEG:
-			grip = maxf(0.0, grip - JUMP_GRIP_COST)
+	elif jump_requested and on_floor and not sliding and not bracing:
+		var base := _bracing_teammate()
+		_air_time = 0.15
+		if base:
+			_boost_off(base)
+		else:
+			velocity.y = JUMP_VELOCITY
+			if slope_deg > STEEP_DEG:
+				grip = maxf(0.0, grip - JUMP_GRIP_COST)
 	jump_requested = false
 	dive_requested = false
 
@@ -283,10 +373,15 @@ func _physics_process(delta: float) -> void:
 
 	if exhausted and grip >= GRIP_RECOVER:
 		exhausted = false
+	if grab_pressed and on_floor and slope_deg <= STEEP_DEG and not sliding:
+		_try_haul()
+	_try_catch_teammate()
+	grab_pressed = false
 	grab_target = null if exhausted else _find_grab()
-	if grab_held and grab_target and grip > 0.0 and _regrab_timer <= 0.0:
+	if grab_held and grab_target and grip > 0.0 and _regrab_timer <= 0.0 and not bracing:
 		_catch(grab_target)
 	_send_state(delta)
+	_pose_body()
 
 
 # --- On the ground ---------------------------------------------------------
@@ -359,14 +454,26 @@ func _middle() -> Vector3:
 	return global_position + Vector3.UP * 0.9
 
 
-## The best line to grab right now, or null. Normal grabs only reach lines above your
-## feet; while sliding, diving or airborne you can also catch one you're passing.
-func _find_grab() -> GrabLine:
+## The best thing to grab right now (a GrabLine or a teammate), or null. Normal grabs only
+## reach things above your feet; while sliding, diving or airborne you can also catch one
+## you're passing.
+func _find_grab() -> Node:
 	var catching := sliding or diving or not is_on_floor()
 	var reach := CATCH_REACH if catching else REACH
 	var min_uphill := -1.0 if catching else 0.2
-	var best: GrabLine = null
+	var best: Node = null
 	var best_d := INF
+	for node in get_tree().get_nodes_in_group(GROUP):
+		var c := node as Player
+		if c == self or c.holding_peer() == owner_peer or c.flags() & Flag.SLIDING:
+			continue  # not yourself, not someone hanging on you, not someone sliding away
+		var feet := c.global_position + Vector3.UP * 0.3
+		if (feet - global_position).dot(-downhill_here()) < min_uphill:
+			continue
+		var d := feet.distance_to(_middle())
+		if d <= PLAYER_REACH and d < best_d:
+			best = c
+			best_d = d
 	for node in get_tree().get_nodes_in_group(GrabLine.GROUP):
 		var line := node as GrabLine
 		if line.uphill_of(global_position) < min_uphill:
@@ -378,7 +485,7 @@ func _find_grab() -> GrabLine:
 	return best
 
 
-func _catch(line: GrabLine) -> void:
+func _catch(target: Node) -> void:
 	var speed := velocity.length()
 	if speed > 2.0:
 		var cost := speed * CATCH_COST_PER_MS
@@ -387,16 +494,28 @@ func _catch(line: GrabLine) -> void:
 			_regrab_timer = REGRAB_DELAY
 			return
 		grip -= cost
-	hanging = line
-	hang_offset = line.offset_of(global_position)
+	if target is Player:
+		hanging_player = target
+		hanging = null
+	else:
+		hanging = target
+		hanging_player = null
+		hang_offset = hanging.offset_of(global_position)
 	velocity = Vector3.ZERO
 	sliding = false
 	diving = false
 
 
 func _hang(delta: float) -> void:
+	if _held:
+		# A teammate caught you and is holding you: catch your breath.
+		grip = minf(max_grip(), grip + GRIP_REGEN_STUCK * delta)
+	else:
+		grip = maxf(0.0, grip - HANG_DRAIN * (1.0 + 0.5 * wetness) * delta)
+	if hanging_player:
+		_hang_on_player()
+		return
 	var line := hanging
-	grip = maxf(0.0, grip - HANG_DRAIN * (1.0 + 0.5 * wetness) * delta)
 	var right := Basis(Vector3.UP, yaw) * Vector3.RIGHT
 	hang_offset += input_dir.x * right.dot(line.axis) * SHIMMY_SPEED * delta
 	hang_offset = clampf(hang_offset, -line.half_width + 0.3, line.half_width - 0.3)
@@ -419,10 +538,164 @@ func _hang(delta: float) -> void:
 		_let_go(false)
 
 
+## Hanging on a teammate: you follow them, wherever they go (that's how chains fall).
+func _hang_on_player() -> void:
+	var anchor := hanging_player
+	if not is_instance_valid(anchor):
+		_let_go(true)
+		return
+	var down := downhill_at(anchor.global_position)
+	global_position = anchor.global_position + down * HANG_BELOW_PLAYER + Vector3.UP * 0.05
+	velocity = Vector3.ZERO
+	grab_target = anchor
+	if grab_held and grip > 0.0:
+		_held = false   # you've got hold of them yourself now
+	if grip <= 0.0 and not _held:
+		exhausted = true
+		_let_go(true)
+	elif jump_requested and grip >= CLIMB_OVER_COST:
+		# Climb over them: you end up just above, they pay for being stood on.
+		grip -= CLIMB_OVER_COST
+		global_position = anchor.global_position - down * 0.9 + Vector3.UP * 0.3
+		velocity = -down * 1.5
+		hanging_player = null
+		_held = false
+		_regrab_timer = REGRAB_DELAY
+		_tell(anchor, &"_stepped_on", owner_peer)
+	elif slide_held:
+		_let_go(true)
+	elif not grab_held and not _held:
+		_let_go(false)
+
+
 func _let_go(slide: bool) -> void:
+	_held = false
 	hanging = null
+	hanging_player = null
 	sliding = slide
 	_regrab_timer = REGRAB_DELAY
+
+
+# --- Co-op --------------------------------------------------------------
+
+## Down-the-slope direction where you are (from the course; straight down +Z otherwise).
+func downhill_here() -> Vector3:
+	return downhill_at(global_position)
+
+
+func downhill_at(pos: Vector3) -> Vector3:
+	if slide:
+		return slide.downhill_at(pos)
+	return Vector3(0, -0.4, -0.92).normalized()
+
+
+func _teammates() -> Array[Player]:
+	var out: Array[Player] = []
+	for n in get_tree().get_nodes_in_group(GROUP):
+		if n != self:
+			out.append(n as Player)
+	return out
+
+
+static func find(tree: SceneTree, peer: int) -> Player:
+	for n in tree.get_nodes_in_group(GROUP):
+		if (n as Player).owner_peer == peer:
+			return n
+	return null
+
+
+## Send a co-op message to the climber's owner (or just do it, if we simulate it here).
+func _tell(target: Player, method: StringName, arg: Variant) -> void:
+	if target.is_local:
+		target.call(method, arg)
+	else:
+		target.rpc_id(target.owner_peer, method, arg)
+
+
+## A teammate bracing right next to you, to jump off.
+func _bracing_teammate() -> Player:
+	for c in _teammates():
+		if c.flags() & Flag.BRACING and c.global_position.distance_to(global_position) <= BOOST_RANGE:
+			return c
+	return null
+
+
+func _boost_off(base: Player) -> void:
+	var up_slope := -downhill_here()
+	up_slope = Vector3(up_slope.x, 0, up_slope.z).normalized()
+	velocity = Vector3.UP * BOOST_UP + up_slope * BOOST_ALONG
+	_tell(base, &"_boosted_off", owner_peer)
+
+
+## Standing on a ledge: pull up a teammate hanging just below (on the lip, or on you).
+func _try_haul() -> void:
+	if grip < HAUL_COST:
+		return
+	for c in _teammates():
+		if not (c.flags() & Flag.HANGING):
+			continue
+		if c.global_position.y > global_position.y - 0.1:
+			continue  # only someone below you
+		if c.latest_position().distance_to(global_position) <= HAUL_RANGE:
+			grip -= HAUL_COST
+			_tell(c, &"_hauled_by", owner_peer)
+			return
+
+
+## Holding grab while a teammate slides past within reach: catch them (they hang on you).
+func _try_catch_teammate() -> void:
+	if not grab_held or _catch_cooldown > 0.0 or exhausted or sliding:
+		return
+	for c in _teammates():
+		if not (c.flags() & Flag.SLIDING) or c.holding_peer() != 0:
+			continue
+		if c.latest_position().distance_to(global_position) > CATCH_PLAYER_RANGE:
+			continue
+		_catch_cooldown = CATCH_PLAYER_COOLDOWN
+		var cost := c.velocity.length() * CATCH_COST_PER_MS * 0.5
+		grip = maxf(0.0, grip - cost)
+		_tell(c, &"_caught_by", owner_peer)
+		if grip <= 0.0:
+			# Not strong enough: they drag you down with them.
+			exhausted = true
+			_let_go(true)
+		return
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _stepped_on(_by: int) -> void:
+	if is_local:
+		grip = maxf(0.0, grip - STEPPED_ON_COST)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _boosted_off(_by: int) -> void:
+	if is_local:
+		grip = maxf(0.0, grip - BOOST_COST)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _hauled_by(peer: int) -> void:
+	var hauler := Player.find(get_tree(), peer)
+	if not is_local or hauler == null or not is_hanging():
+		return
+	# Up onto the ledge, next to the one who pulled you.
+	var side := hauler.global_position.direction_to(global_position)
+	side = Vector3(signf(side.x), 0, 0) if absf(side.x) > 0.05 else Vector3.RIGHT
+	teleport(hauler.global_position + side * 0.9 + Vector3.UP * 0.2)
+	_regrab_timer = REGRAB_DELAY
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _caught_by(peer: int) -> void:
+	var catcher := Player.find(get_tree(), peer)
+	if not is_local or catcher == null or not sliding or is_hanging():
+		return
+	hanging_player = catcher
+	hanging = null
+	_held = true
+	sliding = false
+	velocity = Vector3.ZERO
 
 
 func _floor_surface() -> String:
@@ -445,11 +718,11 @@ func _send_state(delta: float) -> void:
 		return
 	_send_timer = SEND_INTERVAL
 	var look := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
-	_st.rpc(tp_epoch, SnapshotBuffer.now(), global_position, velocity, yaw, look, flags(), grip)
+	_st.rpc(tp_epoch, SnapshotBuffer.now(), global_position, velocity, yaw, look, flags(), grip, holding_peer())
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _st(epoch: int, t: float, pos: Vector3, vel: Vector3, yaw_value: float, look: Vector3, f: int, grip_value: float) -> void:
+func _st(epoch: int, t: float, pos: Vector3, vel: Vector3, yaw_value: float, look: Vector3, f: int, grip_value: float, holding: int) -> void:
 	if multiplayer.get_remote_sender_id() != owner_peer:
 		return  # only the owner may move this climber
 	if epoch < tp_epoch:
@@ -460,6 +733,7 @@ func _st(epoch: int, t: float, pos: Vector3, vel: Vector3, yaw_value: float, loo
 	_snaps.push(t, pos, vel, yaw_value, look)
 	net_pos = pos
 	net_flags = f
+	net_holding = holding
 	grip = grip_value
 
 
@@ -473,3 +747,19 @@ func _play_back() -> void:
 	rotation.y = yaw
 	var look: Vector3 = s[3]
 	pitch = asin(clampf(look.y, -1.0, 1.0))
+	_pose_body()
+
+
+## Stand-in body pose: lie along the slope while hanging, crouch while bracing.
+func _pose_body() -> void:
+	if not _body:
+		return
+	var f := flags()
+	if f & Flag.HANGING:
+		var up_slope := -downhill_here()
+		var x := Vector3.RIGHT
+		var z := up_slope.cross(x).normalized()
+		_body.global_basis = Basis(x, up_slope, -z)
+	else:
+		_body.basis = Basis.IDENTITY
+		_body.scale = Vector3(1, 0.65 if f & Flag.BRACING else 1.0, 1)

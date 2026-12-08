@@ -76,6 +76,28 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	summit = top_centre + Vector3(0, 1.2, 0)
 
 
+## Down-the-slope direction at a position: from the ramp you're on (or the nearest one).
+func downhill_at(pos: Vector3) -> Vector3:
+	var best: Dictionary = {}
+	var best_d := INF
+	for seg in segments:
+		var a: Vector3 = seg.a
+		var b: Vector3 = seg.b
+		var d := 0.0
+		if pos.z < a.z:
+			d = a.z - pos.z
+		elif pos.z > b.z:
+			d = pos.z - b.z
+		if d < best_d:
+			best_d = d
+			best = seg
+			if d == 0.0:
+				break
+	if best.is_empty():
+		return Vector3(0, -0.4, -0.92).normalized()
+	return (best.a - best.b).normalized()
+
+
 func height() -> float:
 	return summit.y - spawn.y
 

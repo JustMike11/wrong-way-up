@@ -104,6 +104,7 @@ func _setup_input() -> void:
 		"scramble": [KEY_SHIFT],
 		"dive": [KEY_F],
 		"slide": [KEY_C, KEY_CTRL],
+		"brace": [KEY_Q],
 	}
 	for action in keys:
 		if InputMap.has_action(action):

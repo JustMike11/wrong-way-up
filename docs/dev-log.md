@@ -1,5 +1,19 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — 0.3: co-op moves
+
+- **Grab a teammate / chains:** teammates are grab targets (reach 1.6 m to their legs, only above you, never someone hanging on you or sliding away). You hang 1.3 m down the slope from them and follow them wherever they go, so if the anchor slips the chain goes too. Each teammate on you drains 5 grip/s (40% of that on flat ground).
+- **Climb over (Space while on a teammate):** 14 grip for you, 8 for them.
+- **Brace (Q) + boost:** bracing climbers crouch and can't move (3 grip/s on a slope). Jumping within 1.5 m of one launches you 6.5 m/s up and 4 m/s up the slope; it costs them 12 grip.
+- **Haul (E on a ledge):** pulls a teammate hanging below you (on the lip or on you, within 3 m) up beside you. 25 grip.
+- **Catch a teammate:** holding grab (standing or hanging) while a teammate slides past within 2 m catches them; they hang on you and you hold them, so they don't drop even with no grip (and recover slowly). Costs you grip by their speed; too little and they drag you down.
+- **Networking:** moves between climbers are messages to the other climber's owner (`Player._tell`: direct call if simulated here, else `rpc_id`), so every climber keeps one simulator. State packets now carry who you're hanging on (`holding_peer`).
+- **Jumping on slopes fixed:** the "holding on" code was overwriting the jump on the next frame; jumps now get 0.15 s of airborne time.
+- **Stand-in bodies** lie along the slope while hanging and crouch while bracing. HUD prompts: grab teammate, climb over, jump off, haul, "holding N teammates".
+- **Tests:** selftest adds 7 co-op checks with a second climber in the same process (all pass, both maps, seeds 42 / 7 / 3 / 11). Net test adds 3 (client hangs on the lip and the host hauls them up across the network; client hangs on the host and the host feels the load): 15/15.
+- **Screenshots:** `--shots` adds chain, boost, first-person boost prompt and haul.
+- **Not yet:** carry / drag an exhausted teammate, rope throw (comes with items).
+
 ## 2026-12-08 — Screenshots + sky
 
 - `--shots=<dir>` (`scripts/tests/shots.gd`): solo run with two stand-in teammates, saves PNGs from fixed viewpoints (whole slide, bottom, a teammate hanging, first person hanging / climbing, a camp). Renders on a headless box with Xvfb + `--rendering-driver opengl3`.

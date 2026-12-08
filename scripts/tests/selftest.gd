@@ -177,12 +177,140 @@ func _selftest() -> void:
 	await _frames(240)
 	results["slide on purpose then brake"] = fast > 1.5 and not player.sliding and player.velocity.length() < 1.0
 
+	await _coop_tests(results, seg)
+
 	var ok := true
 	for name in results:
 		print("%s  %s" % ["PASS" if results[name] else "FAIL", name])
 		ok = ok and results[name]
 	print("SELFTEST %s" % ("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
+
+
+## Co-op moves with a second climber simulated in this process ("Sam", peer 2).
+func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
+	var a := player
+	var b := Player.new()
+	b.name = "P2"
+	b.owner_peer = 2
+	b.is_local = true
+	b.has_camera = false
+	b.use_input = false
+	b.display_name = "Sam"
+	b.colour = Net.COLOURS[1]
+	b.slide = slide
+	run.add_child(b)
+	run.climbers[2] = b
+	run.progress[2] = -1
+	await _frames(2)
+
+	var rseg := _find_ridged()
+	var ridges: Array = rseg.grabs.filter(func(g): return g.kind == "ridge")
+	var r: GrabLine = ridges[min(2, ridges.size() - 1)]
+	var up := -r.downhill
+
+	# C1. Chain: A hangs on a ridge, B grabs A's legs.
+	await _hang_on_ridge(a, r)
+	_reset(b, a.global_position + r.downhill * 1.0 + r.normal * 0.3)
+	b.grab_held = true
+	await _frames(15)
+	results["co-op: grab a teammate (chain)"] = a.hanging == r and b.hanging_player == a and a.load_count() == 1
+
+	# C2. A teammate on you drains your grip faster.
+	var g0 := a.grip
+	await _frames(60)
+	results["co-op: holding a teammate drains grip"] = g0 - a.grip > (Player.HANG_DRAIN + Player.LOAD_DRAIN * 0.7)
+
+	# C3. B climbs over A; A pays for being stood on.
+	var ga := a.grip
+	b.jump_requested = true
+	await _frames(10)
+	results["co-op: climb over a teammate"] = b.hanging_player == null \
+		and (b.global_position - a.global_position).dot(up) > 0.3 and ga - a.grip >= Player.STEPPED_ON_COST
+
+	# C4. If the anchor lets go, the chain goes with them.
+	_reset(b, a.global_position + r.downhill * 1.0 + r.normal * 0.3)
+	a.grip = Player.MAX_GRIP
+	b.grab_held = true
+	await _frames(10)
+	var by := b.global_position.y
+	a.grab_held = false
+	a.slide_held = true
+	await _frames(40)
+	results["co-op: the chain falls with its anchor"] = b.hanging_player == a and b.global_position.y < by - 1.0
+	a.reset_intent()
+	b.reset_intent()
+
+	# C5. Boost: A braces on the slope, B jumps off A.
+	var pos_a: Vector3 = seg.a.lerp(seg.b, 0.5) + seg.normal * 0.3
+	_reset(a, pos_a)
+	_reset(b, pos_a + (seg.a - seg.b).normalized() * 0.8)
+	a.brace_held = true
+	await _frames(30)
+	var gb := a.grip
+	b.jump_requested = true
+	await _frames(2)
+	results["co-op: boost off a bracing teammate"] = a.bracing and b.velocity.y > Player.JUMP_VELOCITY + 1.0 \
+		and gb - a.grip >= Player.BOOST_COST - 1.0
+	a.reset_intent()
+	await _frames(30)
+
+	# C6. Haul: A on camp 1, B hanging on the lip just below; A pulls B up.
+	var lip := _camp_lip(0)
+	if lip:
+		_reset(a, lip.point(0) - lip.downhill * 1.6 + Vector3.UP * 0.3)
+		_reset(b, lip.hang_point(1.0))
+		b.grab_held = true
+		b._catch(lip)
+		await _frames(40)
+		var was_hanging := b.hanging == lip
+		a.grab_pressed = true
+		await _frames(5)
+		b.grab_held = false
+		await _frames(10)
+		results["co-op: haul a teammate onto a ledge"] = was_hanging and not b.is_hanging() \
+			and b.global_position.y > lip.global_position.y - 0.3
+
+	# C7. Catch: A hangs on a ridge holding grab; B, out of grip, slides past from above and
+	# is caught. Held by A, B doesn't drop even with no grip.
+	await _hang_on_ridge(a, r)
+	_reset(b, r.point(0) + up * 3.0 + r.normal * 0.3)
+	b.grip = 0.0
+	var caught := false
+	for i in 120:
+		await get_tree().physics_frame
+		if b.hanging_player == a:
+			caught = true
+			break
+	await _frames(30)
+	results["co-op: catch a teammate sliding past"] = caught and b.hanging_player == a
+	a.reset_intent()
+	b.reset_intent()
+
+
+func _hang_on_ridge(p: Player, r: GrabLine) -> void:
+	_reset(p, r.point(0) + r.downhill * 1.0 + r.normal * 0.3)
+	p.grab_held = true
+	await _frames(15)
+
+
+func _reset(p: Player, pos: Vector3) -> void:
+	p.teleport(pos)
+	p.reset_intent()
+	p.grip = Player.MAX_GRIP
+	p.wetness = 0.0
+
+
+## The lip where zone `zone`'s last ramp meets its camp.
+func _camp_lip(zone: int) -> GrabLine:
+	var last: Dictionary = {}
+	for s in slide.segments:
+		if s.zone == zone:
+			last = s
+	for g in last.get("grabs", []):
+		if g.kind == "lip":
+			return g
+	return null
 
 
 func _find_segment(surface: String) -> Dictionary:
@@ -196,7 +324,7 @@ func _find_ridged() -> Dictionary:
 	var best := {}
 	for s in slide.segments:
 		var n: int = s.grabs.filter(func(g): return g.kind == "ridge").size()
-		if n >= 3 and s.surface != "slime":
+		if n >= 3 and not (s.surface in ["slime", "pad"]):
 			return s
 		if n >= 2 and best.is_empty():
 			best = s

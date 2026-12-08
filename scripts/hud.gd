@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Debug-style HUD: map, zone, height, grip and wetness, state, grab prompt, the team,
 ## announcements, and a pause panel (Esc).
 
-const CONTROLS := "Click to look · WASD move · Shift scramble · Space jump / pull up\nHold E or right mouse to grab · F dive · C slide down · Esc menu"
+const CONTROLS := "Click to look · WASD move · Shift scramble · Space jump / pull up\nHold E / right mouse grab (ridges, lips, teammates) · Q brace · F dive · C slide down · Esc menu"
 
 var run: Run
 var _label: Label
@@ -90,12 +90,7 @@ func _process(delta: float) -> void:
 		_bar(p.wetness), int(p.wetness * 100),
 		p.surface.to_upper(), p.state_name(), CONTROLS,
 	]
-	if p.hanging:
-		_prompt.text = "Space pull up · A/D shimmy · let go to drop"
-	elif p.grab_target and not p.grab_held:
-		_prompt.text = "[E] Grab %s" % p.grab_target.kind
-	else:
-		_prompt.text = ""
+	_prompt.text = _prompt_text(p)
 
 	var lines: Array[String] = []
 	var ids := run.climbers.keys()
@@ -111,6 +106,29 @@ func _process(delta: float) -> void:
 	_announce_time -= delta
 	_announce.visible = _announce_time > 0.0
 	_pause.visible = DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and p.use_input
+
+
+func _prompt_text(p: Player) -> String:
+	var load := p.load_count()
+	var holding := "  ·  holding %d teammate%s" % [load, "" if load == 1 else "s"] if load > 0 else ""
+	if p.hanging_player:
+		return "Space climb over %s · let go to drop%s" % [p.hanging_player.display_name, holding]
+	if p.hanging:
+		return "Space pull up · A/D shimmy · let go to drop%s" % holding
+	if p.bracing:
+		return "Bracing: a teammate can jump off you%s" % holding
+	for c in run.climbers.values():
+		if c != p and c.flags() & Player.Flag.BRACING and c.global_position.distance_to(p.global_position) <= Player.BOOST_RANGE:
+			return "Space: jump off %s" % c.display_name
+	if p.is_on_floor() and p.slope_deg <= Player.STEEP_DEG:
+		for c in run.climbers.values():
+			if c != p and c.flags() & Player.Flag.HANGING and c.global_position.y < p.global_position.y - 0.1 \
+					and c.global_position.distance_to(p.global_position) <= Player.HAUL_RANGE:
+				return "[E] Haul %s up" % c.display_name
+	if p.grab_target and not p.grab_held:
+		var what: String = p.grab_target.display_name if p.grab_target is Player else p.grab_target.kind
+		return "[E] Grab %s%s" % [what, holding]
+	return holding.trim_prefix("  ·  ")
 
 
 func _bar(v: float) -> String:

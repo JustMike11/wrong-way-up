@@ -31,7 +31,11 @@ func _tour() -> void:
 		m.display_name = ["Sam", "Alex"][i]
 		m.colour = Net.COLOURS[i + 1]
 		m.name = "Mate%d" % i
+		m.owner_peer = 100 + i
+		m.slide = slide
 		run.add_child(m)
+		run.climbers[m.owner_peer] = m
+		run.progress[m.owner_peer] = -1
 		mates.append(m)
 
 	_cam = Camera3D.new()
@@ -55,6 +59,7 @@ func _tour() -> void:
 	var ridges: Array = seg.grabs.filter(func(g): return g.kind == "ridge")
 	var r: GrabLine = ridges[min(1, ridges.size() - 1)]
 	_put(mates[0], r.hang_point(-1.0), PI)
+	_hang_pose(mates[0], true)
 	_put(mates[1], r.top_point(1.5) - r.downhill * 2.0, PI)
 	_look(r.global_position + Vector3(9, 5, -6), r.global_position)
 	await _shot("03_hanging_on_a_ridge")
@@ -69,6 +74,7 @@ func _tour() -> void:
 
 	# 5. First person on a wet slope, looking up at a teammate.
 	me.reset_intent()
+	_hang_pose(mates[0], false)
 	_put(mates[0], seg.a.lerp(seg.b, 0.7) + seg.normal * 0.05, 0.0)
 	me.teleport(seg.a.lerp(seg.b, 0.35) + seg.normal * 0.3)
 	me.pitch = 0.1
@@ -83,6 +89,53 @@ func _tour() -> void:
 		_cam.current = true
 		await _shot("06_camp")
 
+	# --- Co-op poses (stand-ins posed by hand; flags drive their HUD / crouch) ---
+	if _cam.get_parent() == null:
+		run.add_child(_cam)
+	var down: Vector3 = r.downhill
+	var side := Vector3.RIGHT
+
+	# 7. A chain: Sam hangs on a ridge, Alex hangs on Sam's legs.
+	_put(mates[0], r.hang_point(0.0), PI)
+	_put(mates[1], r.hang_point(0.0) + down * Player.HANG_BELOW_PLAYER, PI)
+	_hang_pose(mates[0], true)
+	_hang_pose(mates[1], true)
+	me.teleport(slide.spawn)
+	_look(r.global_position + side * 5.0 + down * 4.0 + Vector3.UP * 6.0, r.global_position + down * 1.2)
+	await _shot("07_chain")
+
+	# 8. Boost: Sam braces on the slope, Alex is in the air above him.
+	var mid_seg: Vector3 = seg.a.lerp(seg.b, 0.5)
+	_hang_pose(mates[0], false)
+	_hang_pose(mates[1], false)
+	_put(mates[0], mid_seg, PI)
+	_crouch(mates[0], true)
+	_put(mates[1], mid_seg - down * 1.2 + Vector3.UP * 1.8, PI)
+	_look(mid_seg + side * 5.0 + down * 5.0 + Vector3.UP * 6.0, mid_seg + Vector3.UP * 1.0)
+	await _shot("08_boost")
+
+	# 9. First person: about to jump off Sam (HUD prompt).
+	mates[0].net_flags = Player.Flag.BRACING
+	_put(mates[1], slide.spawn + Vector3(30, 0, 0), 0.0)
+	run.remove_child(_cam)
+	me.teleport(mid_seg + down * 0.6 + seg.normal * 0.2)
+	me.pitch = -0.25
+	await _frames(6)
+	await _shot("09_first_person_boost")
+	mates[0].net_flags = 0
+	_crouch(mates[0], false)
+
+	# 10. Haul: Sam on camp 1 reaching down, Alex hanging on the lip.
+	var lip := _camp_lip(slide, 0)
+	if lip:
+		run.add_child(_cam)
+		me.teleport(slide.spawn)
+		_put(mates[0], lip.point(0.0) - lip.downhill * 0.8, 0.0)
+		_put(mates[1], lip.hang_point(0.4), PI)
+		_hang_pose(mates[1], true)
+		_look(lip.global_position + side * 4.0 + lip.downhill * 6.0 + Vector3.UP * 5.0, lip.global_position)
+		await _shot("10_haul")
+
 	print("SHOTS saved to %s" % ProjectSettings.globalize_path(out_dir))
 	get_tree().quit(0)
 
@@ -96,6 +149,28 @@ func _look(from: Vector3, at: Vector3) -> void:
 func _put(p: Player, pos: Vector3, yaw: float) -> void:
 	p.global_position = pos
 	p.rotation.y = yaw
+
+
+## Stand-ins have no network state: set their flags so they pose (and the HUD reads them).
+func _hang_pose(p: Player, on: bool) -> void:
+	p.net_flags = Player.Flag.HANGING if on else 0
+	p._pose_body()
+
+
+func _crouch(p: Player, on: bool) -> void:
+	if p._body:
+		p._body.scale.y = 0.65 if on else 1.0
+
+
+func _camp_lip(slide: SlideBuilder, zone: int) -> GrabLine:
+	var last: Dictionary = {}
+	for sg in slide.segments:
+		if sg.zone == zone:
+			last = sg
+	for g in last.get("grabs", []):
+		if g.kind == "lip":
+			return g
+	return null
 
 
 func _ridged(slide: SlideBuilder) -> Dictionary:
