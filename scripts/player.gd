@@ -1,20 +1,43 @@
 class_name Player
 extends CharacterBody3D
-## First-person climber. Grip is stamina; wetness lowers max grip.
+## A climber. Grip is stamina; wetness lowers max grip.
 ## On a slope you hold on while you have grip; at zero grip (or on slime) you slide.
+## Grab (hold) catches ridges and ledge lips: hang, shimmy, pull up, or catch yourself mid-slide.
+##
+## Controllers (keyboard, tests, later bots) set the intent fields: input_dir, jump_requested,
+## grab_held, scramble_held, slide_held, dive_requested.
 
+# --- Movement
 const WALK_SPEED := 4.5
+const SCRAMBLE_MULT := 1.6           ## Shift: faster uphill, burns grip
 const JUMP_VELOCITY := 4.8
-const JUMP_GRIP_COST := 10.0
 const STEEP_DEG := 8.0               ## below this counts as flat (ledge, camp)
 const MAX_SLIDE_SPEED := 18.0
 const FLAT_SLIDE_DECEL := 25.0       ## how fast a slide stops on flat ground
+const BRAKE_DECEL := 9.0             ## digging in while sliding (needs grip)
+const BRAKE_DRAIN := 22.0
+# --- Grip
+const MAX_GRIP := 100.0
 const GRIP_DRAIN := 6.0              ## per second on a 30° slope, dry, standing still
 const GRIP_CLIMB_MULT := 1.8         ## extra drain while moving uphill
+const SCRAMBLE_DRAIN_MULT := 2.5
 const GRIP_REGEN_FLAT := 25.0
 const GRIP_REGEN_STUCK := 4.0        ## jammed against a ridge with no grip left
 const GRIP_RECOVER := 15.0           ## grip needed to stop sliding and hold again
-const MAX_GRIP := 100.0
+const JUMP_GRIP_COST := 10.0
+# --- Grabbing
+const REACH := 1.5                   ## from your middle to a ridge, normal grab
+const CATCH_REACH := 1.8             ## while sliding / diving / in the air
+const HANG_DRAIN := 4.0
+const SHIMMY_SPEED := 1.5
+const PULL_UP_COST := 12.0
+const CATCH_COST_PER_MS := 2.5       ## grip per m/s of speed when you catch yourself
+const REGRAB_DELAY := 0.3
+# --- Dive
+const DIVE_SPEED := 8.0
+const DIVE_LIFT := 3.0
+const DIVE_COST := 15.0
+
 const MOUSE_SENS := 0.0025
 
 var gravity := 9.8
@@ -23,14 +46,27 @@ var wetness := 0.0                   ## 0..1
 var surface := "dry"
 var slope_deg := 0.0
 var sliding := false
-## Movement intent: x = strafe right, y = forward. Set from input, or by tests.
+var diving := false
+var exhausted := false               ## let go with no grip: no grabbing until GRIP_RECOVER
+var hanging: GrabLine = null
+var hang_offset := 0.0
+var grab_target: GrabLine = null     ## what a grab would catch right now (for the HUD)
+
+## Intent: x = strafe right, y = forward. Set from input, or by tests / bots.
 var input_dir := Vector2.ZERO
 var jump_requested := false
+var grab_held := false
+var scramble_held := false
+var slide_held := false
+var dive_requested := false
 var use_input := true
 
 var yaw := PI                        ## face +Z, up the slide
 var pitch := 0.0
 var camera: Camera3D
+
+var _regrab_timer := 0.0
+var _dive_time := 0.0
 
 
 func _ready() -> void:
@@ -54,16 +90,42 @@ func max_grip() -> float:
 	return MAX_GRIP * (1.0 - 0.5 * wetness)
 
 
+func state_name() -> String:
+	if hanging:
+		return "HANGING"
+	if exhausted:
+		return "EXHAUSTED"
+	if diving:
+		return "DIVING"
+	if sliding:
+		return "SLIDING"
+	if scramble_held and slope_deg > STEEP_DEG and input_dir.y > 0.1:
+		return "SCRAMBLING"
+	return ""
+
+
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
 	sliding = false
+	diving = false
+	exhausted = false
+	hanging = null
+
+
+func reset_intent() -> void:
+	input_dir = Vector2.ZERO
+	jump_requested = false
+	grab_held = false
+	scramble_held = false
+	slide_held = false
+	dive_requested = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not use_input:
 		return
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -72,12 +134,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.45, 1.45)
 
 
+func _read_input() -> void:
+	input_dir = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	jump_requested = jump_requested or Input.is_action_just_pressed("jump")
+	dive_requested = dive_requested or Input.is_action_just_pressed("dive")
+	grab_held = Input.is_action_pressed("grab")
+	scramble_held = Input.is_action_pressed("scramble")
+	slide_held = Input.is_action_pressed("slide")
+
+
 func _physics_process(delta: float) -> void:
 	if use_input:
-		input_dir = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
-		jump_requested = Input.is_action_just_pressed("jump")
+		_read_input()
 	rotation.y = yaw
 	camera.rotation.x = pitch
+	_regrab_timer = maxf(0.0, _regrab_timer - delta)
+
+	if hanging:
+		_hang(delta)
+		jump_requested = false
+		dive_requested = false
+		return
 
 	var on_floor := is_on_floor()
 	var n := get_floor_normal() if on_floor else Vector3.UP
@@ -85,6 +162,10 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		surface = _floor_surface()
 		wetness = clampf(wetness + Surfaces.WET_RATE.get(surface, 0.0) * delta, 0.0, 1.0)
+	if diving:
+		_dive_time += delta
+		if on_floor and _dive_time > 0.2:
+			diving = false
 
 	var flat_basis := Basis(Vector3.UP, yaw)
 	var wish := flat_basis * Vector3(input_dir.x, 0, -input_dir.y)
@@ -92,39 +173,55 @@ func _physics_process(delta: float) -> void:
 		wish = wish.normalized()
 	wish *= WALK_SPEED
 
-	if not on_floor:
+	if not on_floor or (diving and _dive_time < 0.2):
 		velocity.y -= gravity * delta
-		velocity.x = move_toward(velocity.x, wish.x, 3.0 * delta)
-		velocity.z = move_toward(velocity.z, wish.z, 3.0 * delta)
+		var air_control := 1.0 if diving else 3.0
+		velocity.x = move_toward(velocity.x, wish.x, air_control * delta)
+		velocity.z = move_toward(velocity.z, wish.z, air_control * delta)
 	elif slope_deg > STEEP_DEG:
 		_on_slope(n, wish, delta)
 	else:
 		_on_flat(wish, delta)
 
-	if jump_requested and on_floor and not sliding:
+	if dive_requested and on_floor and not sliding and grip >= DIVE_COST:
+		_dive(n if slope_deg > STEEP_DEG else Vector3.UP, flat_basis)
+	elif jump_requested and on_floor and not sliding:
 		velocity.y = JUMP_VELOCITY
 		if slope_deg > STEEP_DEG:
 			grip = maxf(0.0, grip - JUMP_GRIP_COST)
 	jump_requested = false
+	dive_requested = false
 
 	grip = minf(grip, max_grip())
 	move_and_slide()
 
+	if exhausted and grip >= GRIP_RECOVER:
+		exhausted = false
+	grab_target = null if exhausted else _find_grab()
+	if grab_held and grab_target and grip > 0.0 and _regrab_timer <= 0.0:
+		_catch(grab_target)
+
+
+# --- On the ground ---------------------------------------------------------
 
 func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 	var downhill := Vector3.DOWN.slide(n).normalized()
 	var slip: float = Surfaces.SLIP.get(surface, 1.0) * sin(deg_to_rad(slope_deg))
 	var can_hold := not (surface in Surfaces.NO_HOLD)
+	var climbing := wish.dot(downhill) < -0.1
+	var scrambling := scramble_held and climbing and not sliding
 
 	if surface != "pad":
 		var drain := GRIP_DRAIN * (1.0 + wetness) * (slope_deg / 30.0)
-		if wish.dot(downhill) < -0.1:
+		if climbing:
 			drain *= GRIP_CLIMB_MULT
+		if scrambling:
+			drain *= SCRAMBLE_DRAIN_MULT
 		grip = maxf(0.0, grip - drain * delta)
 	else:
 		grip = minf(max_grip(), grip + GRIP_REGEN_FLAT * 0.5 * delta)
 
-	if grip <= 0.0 or not can_hold:
+	if grip <= 0.0 or not can_hold or slide_held:
 		sliding = true
 	elif sliding and grip >= GRIP_RECOVER and velocity.length() < 1.0:
 		sliding = false
@@ -132,6 +229,10 @@ func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 	if sliding:
 		velocity += downhill * gravity * maxf(slip, 0.3) * delta
 		velocity += wish * 0.3 * delta    # a little steering
+		# Let go of Slide (or slid by accident) with grip left: dig in to stop.
+		if not slide_held and can_hold and grip >= GRIP_RECOVER:
+			velocity = velocity.move_toward(Vector3.ZERO, BRAKE_DECEL * delta)
+			grip = maxf(0.0, grip - BRAKE_DRAIN * delta)
 		if velocity.length() > MAX_SLIDE_SPEED:
 			velocity = velocity.normalized() * MAX_SLIDE_SPEED
 		# Jammed against a ridge: catch your breath slowly.
@@ -140,6 +241,8 @@ func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 	else:
 		# Holding on: you can move, but wet surfaces slow you and pull you down.
 		var move := wish * (1.0 - 0.4 * minf(slip, 1.0))
+		if scrambling:
+			move *= SCRAMBLE_MULT
 		velocity = move + downhill * slip * 1.5
 
 
@@ -153,6 +256,86 @@ func _on_flat(wish: Vector3, delta: float) -> void:
 	else:
 		horizontal = horizontal.move_toward(wish, 40.0 * delta)
 	velocity = Vector3(horizontal.x, 0, horizontal.z)
+
+
+func _dive(n: Vector3, flat_basis: Basis) -> void:
+	var forward := (flat_basis * Vector3.FORWARD).slide(n).normalized()
+	velocity = forward * DIVE_SPEED + Vector3.UP * DIVE_LIFT
+	grip -= DIVE_COST
+	diving = true
+	_dive_time = 0.0
+
+
+# --- Grabbing ------------------------------------------------------------
+
+func _middle() -> Vector3:
+	return global_position + Vector3.UP * 0.9
+
+
+## The best line to grab right now, or null. Normal grabs only reach lines above your
+## feet; while sliding, diving or airborne you can also catch one you're passing.
+func _find_grab() -> GrabLine:
+	var catching := sliding or diving or not is_on_floor()
+	var reach := CATCH_REACH if catching else REACH
+	var min_uphill := -1.0 if catching else 0.2
+	var best: GrabLine = null
+	var best_d := INF
+	for node in get_tree().get_nodes_in_group(GrabLine.GROUP):
+		var line := node as GrabLine
+		if line.uphill_of(global_position) < min_uphill:
+			continue
+		var d := line.distance_to(_middle())
+		if d <= reach and d < best_d:
+			best = line
+			best_d = d
+	return best
+
+
+func _catch(line: GrabLine) -> void:
+	var speed := velocity.length()
+	if speed > 2.0:
+		var cost := speed * CATCH_COST_PER_MS
+		if grip < cost:
+			grip = 0.0      # slipped through your fingers
+			_regrab_timer = REGRAB_DELAY
+			return
+		grip -= cost
+	hanging = line
+	hang_offset = line.offset_of(global_position)
+	velocity = Vector3.ZERO
+	sliding = false
+	diving = false
+
+
+func _hang(delta: float) -> void:
+	var line := hanging
+	grip = maxf(0.0, grip - HANG_DRAIN * (1.0 + 0.5 * wetness) * delta)
+	var right := Basis(Vector3.UP, yaw) * Vector3.RIGHT
+	hang_offset += input_dir.x * right.dot(line.axis) * SHIMMY_SPEED * delta
+	hang_offset = clampf(hang_offset, -line.half_width + 0.3, line.half_width - 0.3)
+	global_position = line.hang_point(hang_offset)
+	velocity = Vector3.ZERO
+	grab_target = line
+
+	if grip <= 0.0:
+		exhausted = true    # can't grab again until grip recovers
+		_let_go(true)
+	elif jump_requested and grip >= PULL_UP_COST:
+		grip -= PULL_UP_COST
+		global_position = line.top_point(hang_offset)
+		velocity = -line.downhill * 1.5
+		hanging = null
+		_regrab_timer = REGRAB_DELAY
+	elif slide_held:
+		_let_go(true)
+	elif not grab_held:
+		_let_go(false)
+
+
+func _let_go(slide: bool) -> void:
+	hanging = null
+	sliding = slide
+	_regrab_timer = REGRAB_DELAY
 
 
 func _floor_surface() -> String:

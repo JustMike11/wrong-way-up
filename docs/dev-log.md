@@ -1,5 +1,17 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — 0.1: climbing feel
+
+- **Grab lines:** `scripts/slide/grab_line.gd`. The builder puts one on every ridge and on the lip where a ramp meets a ledge, camp or the summit. Ridges no longer have collision: they're handholds, so slides carry on over them.
+- **Grab (hold E / right mouse):** reach 1.5 m to lines above your feet; 1.8 m and lines just below you while sliding, diving or airborne (catching yourself). A catch costs grip per m/s of speed, and too little grip means it slips through your fingers.
+- **Hanging:** drains 4 grip/s (more when wet). A/D shimmy, Space pulls up over the line (12 grip), C drops into a slide, releasing grab lets go. Zero grip = let go and slide, **exhausted** (no grabbing until grip is back to 15).
+- **Scramble (Shift):** 1.6x uphill speed, 2.5x grip drain.
+- **Dive (F):** lunge up the slope (~5 m), 15 grip, can catch a ridge mid-air.
+- **Slide on purpose (C / Ctrl):** let go and slide down. Releasing it with grip left digs in and brakes (drains grip fast).
+- **HUD:** state (HANGING / SLIDING / DIVING / SCRAMBLING / EXHAUSTED), grab prompt, controls.
+- **Tests:** selftest adds grab, hang drain, shimmy, pull up, let go at zero grip, catch mid-slide, dive, slide + brake. All pass on both maps, seeds 42 / 7 / 3.
+- **Tuning notes:** slides on gentle wet slopes are slow (~2 m/s after 0.75 s); revisit after playtesting.
+
 ## 2026-12-08 — 0.0: repo scaffold
 
 - **Project:** Godot 4.7.2, Jolt physics, Forward+. Main scene `scenes/main.tscn`, everything else built in code.

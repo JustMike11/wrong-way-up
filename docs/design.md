@@ -122,7 +122,8 @@ armbands; cosmetics later. Each map has its own palette.
 0. ✅ Repo scaffold: map framework (MapDef / ZoneDef / registry), seeded greybox slide
    builder, first-person player with grip, wetness and slide-back, camps as checkpoints,
    two maps (Big Slide + Frozen Flume placeholder), `--selftest` and `--maptest`
-1. Climbing feel: grab ridges and edges, scramble, dive, tune grip and slide numbers
+1. ✅ Climbing feel: grab ridges and lips (hang, shimmy, pull up, catch mid-slide), scramble,
+   dive, slide on purpose + brake, exhausted state. Numbers still need playtest tuning
 2. Second player: grab player, chain, boost, haul, catch (local test first)
 3. Rest ledges and camps polish, one full Big Slide Zone 1
 4. Online 2–4 players (ENet first, then GodotSteam), map pick in lobby
@@ -136,6 +137,7 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/player.gd` first-person climber: grip, wetness, holding vs sliding
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a greybox course
+- `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from
 - `scripts/maps/` MapDef, ZoneDef, Surfaces (shared surface rules), Maps registry
 - `scripts/maps/defs/` one file per map
 

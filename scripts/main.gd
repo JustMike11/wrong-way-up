@@ -111,15 +111,24 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT],
 		"move_right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE],
+		"grab": [KEY_E, MOUSE_BUTTON_RIGHT],
+		"scramble": [KEY_SHIFT],
+		"dive": [KEY_F],
+		"slide": [KEY_C, KEY_CTRL],
 	}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
 		InputMap.add_action(action)
 		for k in keys[action]:
-			var ev := InputEventKey.new()
-			ev.physical_keycode = k
-			InputMap.action_add_event(action, ev)
+			if k == MOUSE_BUTTON_RIGHT:
+				var mb := InputEventMouseButton.new()
+				mb.button_index = MOUSE_BUTTON_RIGHT
+				InputMap.action_add_event(action, mb)
+			else:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = k
+				InputMap.action_add_event(action, ev)
 
 
 # --- tests ---------------------------------------------------------------
@@ -199,6 +208,83 @@ func _selftest() -> void:
 		await _frames(30)
 		results["camp sets checkpoint"] = current_zone == 1 and checkpoint == slide.camps[0].respawn
 
+	# --- Climbing moves (on a ridged slope) ---
+	var rseg := _find_ridged()
+	var ridges: Array = rseg.grabs.filter(func(g): return g.kind == "ridge")
+	if ridges.size() >= 2:
+		var r: GrabLine = ridges[1]
+
+		# 6. Holding grab just below a ridge catches it.
+		_place_at(r.point(0) + r.downhill * 1.0 + r.normal * 0.3)
+		player.grab_held = true
+		await _frames(20)
+		results["grab a ridge"] = player.hanging == r
+
+		# 7. Hanging drains grip (slower than nothing, but it drains).
+		var g0 := player.grip
+		await _frames(60)
+		results["hanging drains grip"] = player.hanging == r and player.grip < g0
+
+		# 8. Shimmy sideways along the ridge.
+		var x0 := player.global_position.x
+		player.input_dir = Vector2(1, 0)
+		await _frames(40)
+		player.input_dir = Vector2.ZERO
+		results["shimmy along a ridge"] = absf(player.global_position.x - x0) > 0.5
+
+		# 9. Jump pulls you up over the ridge.
+		player.grab_held = false
+		player.jump_requested = true
+		player.grab_held = true   # still holding: must not grab the same ridge again
+		await _frames(2)
+		player.grab_held = false
+		await _frames(20)
+		results["pull up over a ridge"] = player.hanging == null and r.uphill_of(player.global_position) < 0.0
+
+		# 10. Hang with no grip left: you let go and slide.
+		_place_at(r.point(0) + r.downhill * 1.0 + r.normal * 0.3)
+		player.grab_held = true
+		await _frames(10)
+		player.grip = 0.5
+		await _frames(30)
+		results["no grip = let go"] = player.hanging == null and player.sliding
+		player.reset_intent()
+
+		# 11. Sliding down past a ridge while holding grab catches you.
+		var top: GrabLine = ridges[ridges.size() - 1]
+		_place_at(top.point(0) - top.downhill * 1.0 + top.normal * 0.3)
+		player.slide_held = true
+		player.grab_held = true
+		await _frames(5)
+		player.slide_held = false
+		var caught := false
+		for i in 120:
+			await get_tree().physics_frame
+			if player.hanging:
+				caught = true
+				break
+		results["catch yourself mid-slide"] = caught
+		player.reset_intent()
+
+	# 12. Dive lunges you up the slope.
+	_place(seg, 0.3)
+	await _frames(5)
+	var up_dir: Vector3 = (seg.b - seg.a).normalized()
+	var a0: Vector3 = seg.a
+	var s0: float = (player.global_position - a0).dot(up_dir)
+	player.dive_requested = true
+	await _frames(40)
+	results["dive goes up the slope"] = (player.global_position - a0).dot(up_dir) > s0 + 1.5
+
+	# 13. Slide on purpose, then let go of Slide with grip: you dig in and stop.
+	_place(seg, 0.9)
+	player.slide_held = true
+	await _frames(45)
+	var fast := player.velocity.length()
+	player.slide_held = false
+	await _frames(240)
+	results["slide on purpose then brake"] = fast > 1.5 and not player.sliding and player.velocity.length() < 1.0
+
 	var ok := true
 	for name in results:
 		print("%s  %s" % ["PASS" if results[name] else "FAIL", name])
@@ -214,10 +300,26 @@ func _find_segment(surface: String) -> Dictionary:
 	return slide.segments[slide.segments.size() / 2]
 
 
+func _find_ridged() -> Dictionary:
+	var best := {}
+	for s in slide.segments:
+		var n: int = s.grabs.filter(func(g): return g.kind == "ridge").size()
+		if n >= 3 and s.surface != "slime":
+			return s
+		if n >= 2 and best.is_empty():
+			best = s
+	return best if not best.is_empty() else slide.segments[0]
+
+
 func _place(seg: Dictionary, t: float) -> void:
 	var a: Vector3 = seg.a
 	var b: Vector3 = seg.b
-	player.teleport(a.lerp(b, t) + seg.normal * 0.3)
+	_place_at(a.lerp(b, t) + seg.normal * 0.3)
+
+
+func _place_at(pos: Vector3) -> void:
+	player.teleport(pos)
+	player.reset_intent()
 	player.grip = Player.MAX_GRIP
 	player.wetness = 0.0
 

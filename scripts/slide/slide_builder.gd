@@ -44,15 +44,20 @@ func build(p_map: MapDef, seed_value: int) -> void:
 			var surface := _pick_surface(zone.surfaces)
 			var ridged := rng.randf() < zone.ridge_chance
 			var b := p + Vector3(0, length * sin(angle), length * cos(angle))
-			_ramp(p, b, zone.width, surface, ridged)
+			var grabs := _ramp(p, b, zone.width, surface, ridged)
+			var last := si == zone.segments - 1
+			var ledge_next := last or (si + 1) % zone.rest_every == 0
+			if ledge_next:
+				# The lip where this ramp meets a ledge, camp or the summit.
+				grabs.append(_grab_line(b, p, b, zone.width, "lip"))
 			segments.append({
 				"zone": zi, "index": si, "a": p, "b": b,
 				"normal": Basis(Vector3.RIGHT, -angle).y,
 				"surface": surface, "slope_deg": rad_to_deg(angle), "ridges": ridged,
+				"grabs": grabs,
 			})
 			p = b
-			var last := si == zone.segments - 1
-			if not last and (si + 1) % zone.rest_every == 0:
+			if not last and ledge_next:
 				_platform(p + Vector3(0, 0, LEDGE_LENGTH / 2), Vector3(zone.width, 1, LEDGE_LENGTH), "dry", "ledge")
 				p.z += LEDGE_LENGTH
 		# Camp at the end of each zone. The final zone ends at the summit instead.
@@ -88,7 +93,9 @@ func _pick_surface(weights: Dictionary) -> String:
 
 
 ## A sloped ramp whose top surface runs from a to b, with side walls and optional ridges.
-func _ramp(a: Vector3, b: Vector3, width: float, surface: String, ridged: bool) -> void:
+## Returns the ridges' grab lines, bottom first.
+func _ramp(a: Vector3, b: Vector3, width: float, surface: String, ridged: bool) -> Array[GrabLine]:
+	var grabs: Array[GrabLine] = []
 	var length := a.distance_to(b)
 	var angle := atan2(b.y - a.y, b.z - a.z)
 	var basis := Basis(Vector3.RIGHT, -angle)
@@ -101,8 +108,23 @@ func _ramp(a: Vector3, b: Vector3, width: float, surface: String, ridged: bool) 
 		var t := RIDGE_SPACING
 		while t < length - 1.0:
 			var pos := a + (b - a) * (t / length) + basis.y * 0.1
-			_box(Transform3D(basis, pos), Vector3(width - 0.2, 0.2, 0.3), "dry", "ridge")
+			# Ridges are handholds, not walls: no collision, so a slide carries on over them.
+			_box(Transform3D(basis, pos), Vector3(width - 0.2, 0.2, 0.3), "dry", "ridge", false)
+			grabs.append(_grab_line(pos + basis.y * 0.1, a, b, width - 0.2, "ridge"))
 			t += RIDGE_SPACING
+	return grabs
+
+
+## A grab line across the slide at `at`, on the slope running from a up to b.
+func _grab_line(at: Vector3, a: Vector3, b: Vector3, width: float, kind: String) -> GrabLine:
+	var line := GrabLine.new()
+	line.position = at
+	line.half_width = width / 2
+	line.downhill = (a - b).normalized()
+	line.normal = (-line.downhill).cross(line.axis).normalized()
+	line.kind = kind
+	add_child(line)
+	return line
 
 
 ## A flat platform with its top at centre.y.
@@ -110,16 +132,17 @@ func _platform(centre: Vector3, size: Vector3, surface: String, colour_key: Stri
 	_box(Transform3D(Basis.IDENTITY, centre - Vector3(0, size.y / 2, 0)), size, surface, colour_key)
 
 
-func _box(xform: Transform3D, size: Vector3, surface: String, colour_key: String) -> StaticBody3D:
+func _box(xform: Transform3D, size: Vector3, surface: String, colour_key: String, collide := true) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.transform = xform
 	body.set_meta("surface", surface)
 	body.set_meta("piece", colour_key)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
+	if collide:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		body.add_child(shape)
 	var mesh := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
