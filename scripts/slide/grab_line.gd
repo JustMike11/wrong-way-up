@@ -9,6 +9,7 @@ var half_width := 4.0
 var axis := Vector3.RIGHT
 var downhill := Vector3(0, -0.5, -0.85)  ## down the slope just below this line
 var normal := Vector3.UP                 ## slope normal just below this line
+var climb := Vector3(0, 0.5, 0.85)       ## which way you go when you pull up over it
 var kind := "ridge"                      ## "ridge" or "lip"
 
 
@@ -42,4 +43,4 @@ func hang_point(offset: float) -> Vector3:
 
 ## Where the player's feet go after pulling up over the line.
 func top_point(offset: float) -> Vector3:
-	return point(offset) - downhill * 0.5 + normal * 0.15
+	return point(offset) + climb * 0.5 + Vector3.UP * 0.15

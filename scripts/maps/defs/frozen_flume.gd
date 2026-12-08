@@ -20,17 +20,20 @@ static func make() -> MapDef:
 			"id": "foothills", "title": "Foothills",
 			"segments": 5, "slope_deg": Vector2(12, 20), "width": 10.0,
 			"surfaces": {"dry": 3, "ice": 2, "pad": 1}, "ridge_chance": 0.8,
+			"pieces": {"straight": 3, "turn": 2, "step": 1},
 		}),
 		ZoneDef.from({
 			"id": "glacier", "title": "The Glacier",
 			"segments": 7, "slope_deg": Vector2(18, 28), "width": 8.0,
 			"surfaces": {"dry": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
+			"pieces": {"straight": 2, "turn": 3, "split": 1}, "bank_deg": 16.0,
 			"hazards": PackedStringArray(["icicles"]),
 		}),
 		ZoneDef.from({
 			"id": "blizzard_peak", "title": "Blizzard Peak",
 			"segments": 7, "slope_deg": Vector2(24, 34), "width": 6.0,
 			"surfaces": {"ice": 6, "pad": 1}, "ridge_chance": 0.35,
+			"pieces": {"straight": 2, "turn": 1, "step": 3}, "step_height": Vector2(2.4, 3.2),
 			"rest_every": 3, "hazards": PackedStringArray(["wind"]),
 		}),
 	]

@@ -89,10 +89,10 @@ func _run_host() -> void:
 
 	# Co-op across machines. 1) The client hangs on the camp-1 lip; the host hauls them up.
 	var me := r.local
-	var lip := _camp_lip(r, 0)
+	var lip := r.slide.camp_lip(0)
 	var theirs_c: Player = r.climbers[_client_id]
 	me.reset_intent()
-	me.teleport(lip.point(0) - lip.downhill * 1.6 + Vector3.UP * 0.3)
+	me.teleport(lip.point(0) + lip.climb * 1.6 + Vector3.UP * 0.3)
 	_cmd.rpc_id(_client_id, "hang_lip")
 	check(await _wait_for(func(): return theirs_c.flags() & Player.Flag.HANGING, 5.0), "host sees the client hanging on the lip")
 	await _wait(0.8)
@@ -100,10 +100,11 @@ func _run_host() -> void:
 	check(await _wait_for(func(): return not (theirs_c.flags() & Player.Flag.HANGING) \
 		and theirs_c.global_position.y > lip.global_position.y - 0.3, 5.0), "host hauls the client up over the network")
 
-	# 2) The host hangs on the lip; the client grabs the host's legs; the host feels the load.
-	me.teleport(lip.hang_point(-1.0))
+	# 2) The host hangs on a ridge; the client grabs the host's legs; the host feels the load.
+	var ridge := _ridge(r)
+	me.teleport(ridge.hang_point(0.0))
 	me.grab_held = true
-	me._catch(lip)
+	me._catch(ridge)
 	await _wait(0.5)
 	_cmd.rpc_id(_client_id, "hang_on_host")
 	check(await _wait_for(func(): return me.load_count() == 1, 5.0), "client hangs on the host's climber (host feels the load)")
@@ -138,14 +139,13 @@ func _report_back(rep: Dictionary) -> void:
 	_report = rep
 
 
-func _camp_lip(r: Run, zone: int) -> GrabLine:
-	var last: Dictionary = {}
+
+## The same ridge on both machines (same seed, same course): the second on the first ramp with two.
+func _ridge(r: Run) -> GrabLine:
 	for sg in r.slide.segments:
-		if sg.zone == zone:
-			last = sg
-	for g in last.grabs:
-		if g.kind == "lip":
-			return g
+		var ridges: Array = sg.grabs.filter(func(g): return g.kind == "ridge")
+		if ridges.size() >= 2:
+			return ridges[1]
 	return null
 
 
@@ -220,13 +220,14 @@ func _cmd(kind: String) -> void:
 	p.reset_intent()
 	match kind:
 		"hang_lip":
-			var lip := _camp_lip(r, 0)
+			var lip := r.slide.camp_lip(0)
 			p.teleport(lip.hang_point(1.0))
 			p.grab_held = true
 			p._catch(lip)
 		"hang_on_host":
 			var host_c: Player = r.climbers[1]
-			p.teleport(host_c.global_position + p.downhill_at(host_c.global_position) * 1.0 + Vector3.UP * 0.3)
+			var ridge := _ridge(r)
+			p.teleport(host_c.global_position + ridge.downhill * 1.0 + ridge.normal * 0.3)
 			p.grab_held = true
 		"release":
 			p.reset_intent()

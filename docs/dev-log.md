@@ -1,5 +1,19 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — 0.4: route rework
+
+- **SlideBuilder v2:** the course follows a heading that turns, built from pieces each zone picks by weight (`ZoneDef.pieces`):
+  - **straight**: a ramp, maybe with foothold ridges.
+  - **turn**: a banked curve of 10 pieces (60–110°), steering back once the route swings past 110° from the start; `spiral` zones always turn the same way (helter-skelter).
+  - **step**: a run-up, then a sheer wall (`step_height`, 1.9–3.2 m) with a lip on top: jump and grab, boost, or get hauled. The lip pulls you forwards onto the top (`GrabLine.climb`).
+  - **split**: fork ledge → a steep chute (slime / ice / wet, no holds) beside a ridged lane with a step in the middle → merge ledge.
+- **Look:** ramps are U-shaped troughs with leaning sides; `tube` zones (the Flumes) get straight sides and a roof; support pillars drop into the clouds (skipped wherever another part of the route runs underneath). Platforms and triggers follow the heading.
+- **Invisible upright barriers** along every ramp: a fast slide was riding up the leaning sides like a ramp and flying off at turns.
+- **Big Slide zones** now: Kiddie Pool (turns, low steps), Sprinkler Fields (+ splits), Flumes (spiral tube), Slime Works (steps + slime-chute splits), Storm Summit (tall steps). Frozen Flume: ice chutes, banked glacier turns, tall steps at the peak. Average Big Slide: ~131 ramp pieces, 8 steps, 4 splits, 238 m.
+- **Straight-line assumptions removed:** `downhill_at` uses the nearest ramp in 3D; haul puts you beside the hauler across the slope; ramps carry `right` and `kind`; `SlideBuilder.camp_lip(zone)`.
+- **Tests:** maptest checks steps are climbable (≤ 3.4 m) and that the route never runs into itself (ramps > 25 m apart along the route, split lanes counted in parallel). Selftest adds "a long out-of-grip slide stays on the course" and faces climbers uphill wherever they're placed. 10 layouts × 27 checks pass; net test 15/15.
+- **Screenshots:** whole route, bottom, banked turn, step with teammates, split, spiral tube, first person at a split, chain, boost prompt, camp.
+
 ## 2026-12-08 — 0.3: co-op moves
 
 - **Grab a teammate / chains:** teammates are grab targets (reach 1.6 m to their legs, only above you, never someone hanging on you or sliding away). You hang 1.3 m down the slope from them and follow them wherever they go, so if the anchor slips the chain goes too. Each teammate on you drains 5 grip/s (40% of that on flat ground).

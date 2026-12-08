@@ -92,8 +92,12 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
   spacing, hazards).
 - Map definitions live in `scripts/maps/defs/`, one file per map, registered in
   `scripts/maps/maps.gd`. Adding a map = new def file + one line in the registry.
-- The **SlideBuilder** turns any MapDef + seed into a course. Kit pieces (ramps, ledges,
-  camps, hazards) are shared; maps reskin and remix them, and can add their own pieces.
+- The **SlideBuilder** turns any MapDef + seed into a course along a turning heading. Each
+  zone picks pieces by weight: **straight** ramps (maybe ridged), banked **turns** (or a
+  helter-skelter **spiral**), **steps** (sheer walls with a lip: jump-grab, boost or haul) and
+  **splits** (a steep slippery chute beside a ridged lane with a step). U-shaped troughs,
+  **tube** zones with a roof, pillars into the clouds. Kit pieces are shared; maps reskin and
+  remix them, and can add their own.
 - Later: in-game slide editor and Steam Workshop for player-made slides.
 
 ## Zones: The Big Slide
@@ -156,7 +160,8 @@ armbands; cosmetics later. Each map has its own palette.
    invites), menu + lobby with map pick, SnapshotBuffer playback, host-authoritative run state,
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards, exhausted state
-6. Zones 2–5 as kit pieces, curves and tubes in the builder
+6. ✅ Route rework (pulled forward): turns, spirals, steps, splits, troughs, tubes, pillars,
+   no self-intersection. Still to do: hazards per zone, half-pipes, waterfalls
 7. Hardcore mode, second real map (Frozen Flume)
 8. Art pass, audio, menus, stats screen, Steam page
 
@@ -169,7 +174,7 @@ armbands; cosmetics later. Each map has its own palette.
 - `tools/blender/` model kit (`kit.py`, `textures.py`)
 - `scripts/player.gd` climber: grip, wetness, holding vs sliding, grabbing, network sync
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
-- `scripts/slide/slide_builder.gd` builds any MapDef + seed into a greybox course
+- `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces
 - `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from
 - `scripts/maps/` MapDef, ZoneDef, Surfaces (shared surface rules), Maps registry
 - `scripts/maps/defs/` one file per map

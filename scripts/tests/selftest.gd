@@ -23,28 +23,69 @@ func _ready() -> void:
 func _maptest() -> void:
 	var ok := true
 	for m in Maps.all():
+		var counts := {"steps": 0, "splits": 0, "segments": 0, "height": 0.0}
 		for s in [1, 2, 3, 42, 777]:
 			var b := SlideBuilder.new()
 			add_child(b)
 			b.build(m, s)
-			var expected_segments := 0
+			var pieces := 0
 			for z in m.zones:
-				expected_segments += z.segments
+				pieces += z.segments
+			var clash := _first_clash(b)
 			var checks := {
 				"has zones": m.zones.size() > 0,
-				"segment count": b.segments.size() == expected_segments,
+				"at least one ramp per piece": b.segments.size() >= pieces,
 				"one camp per zone gap": b.camps.size() == m.zones.size() - 1,
 				"goes up": b.height() > 50.0,
 				"camps climb": _camps_climb(b),
+				"steps are climbable (jump + reach, or a boost)": b.steps.all(func(st): return st.height <= 3.4),
+				"route never runs into itself%s" % clash: clash == "",
 			}
 			for name in checks:
 				if not checks[name]:
 					ok = false
 					print("FAIL %s seed %d: %s" % [m.id, s, name])
+			counts.steps += b.steps.size()
+			counts.splits += b.splits.size()
+			counts.segments += b.segments.size()
+			counts.height += b.height()
 			b.free()
-		print("map %-14s ok  (%d zones)" % [m.id, m.zones.size()])
+		print("map %-14s %d zones · avg %d ramps, %.1f steps, %.1f splits, %d m tall" % [m.id, m.zones.size(),
+			counts.segments / 5, counts.steps / 5.0, counts.splits / 5.0, int(counts.height / 5.0)])
 	print("MAPTEST %s" % ("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
+
+
+## Two ramps more than 25 m apart along the route overlapping in plan within head height: the route has
+## looped into itself. Returns "" or a description of the first clash.
+func _first_clash(b: SlideBuilder) -> String:
+	var segs := b.segments
+	var along: Array[float] = []   # distance along the route to each ramp's start
+	var total := 0.0
+	for sg in segs:
+		along.append(total)
+		if sg.kind != "chute":   # the chute runs alongside the steps lane, not after it
+			total += Vector3(sg.a).distance_to(sg.b)
+	for i in segs.size():
+		var a1: Vector3 = segs[i].a
+		var b1: Vector3 = segs[i].b
+		var len1 := a1.distance_to(b1)
+		for j in range(i + 1, segs.size()):
+			var a2: Vector3 = segs[j].a
+			var b2: Vector3 = segs[j].b
+			var len2 := a2.distance_to(b2)
+			if along[j] + len2 - along[i] < 25.0:
+				continue  # close along the route: neighbours, of course they're near
+			var reach := (float(segs[i].width) + float(segs[j].width)) / 2.0 + 0.5
+			for t in [0.0, 0.5, 1.0]:
+				var p1: Vector3 = a1.lerp(b1, t)
+				for u in [0.0, 0.5, 1.0]:
+					if (along[j] + u * len2) - (along[i] + t * len1) < 25.0:
+						continue
+					var p2: Vector3 = a2.lerp(b2, u)
+					if Vector2(p1.x - p2.x, p1.z - p2.z).length() < reach and absf(p1.y - p2.y) < 3.5:
+						return " (ramps %d and %d)" % [i, j]
+	return ""
 
 
 func _camps_climb(b: SlideBuilder) -> bool:
@@ -88,6 +129,22 @@ func _selftest() -> void:
 	results["slide comes to rest"] = player.velocity.length() < 1.0
 	results["never below the pool"] = player.global_position.y > slide.spawn.y - 2.0
 
+	# 3b. A long out-of-grip slide from the top of zone 2 (turns, steps, splits on the way)
+	# never leaves the course: no "fell off" respawn.
+	var high := slide.segments[0]
+	for sg in slide.segments:
+		if sg.zone <= 1 and float(sg.b.y) > float(high.b.y) and not (sg.surface in ["pad"]):
+			high = sg
+	_place(high, 0.8)
+	player.grip = 0.0
+	player.wetness = 1.0
+	var epoch := player.tp_epoch
+	var lowest := player.global_position.y
+	for i in 1500:
+		await get_tree().physics_frame
+		lowest = minf(lowest, player.global_position.y)
+	results["long slide stays on the course"] = player.tp_epoch == epoch and lowest > slide.spawn.y - 3.0
+
 	# 4. Resting on flat ground restores grip.
 	player.teleport(slide.spawn)
 	player.grip = 10.0
@@ -99,10 +156,14 @@ func _selftest() -> void:
 		player.teleport(slide.camps[0].respawn)
 		await _frames(30)
 		results["camp sets checkpoint"] = run.team_camp == 0 and run.spawn_point(1).distance_to(slide.camps[0].respawn) < 3.0
+		# Back to no checkpoint, or later tests far below camp 1 count as "fell off the course".
+		run.team_camp = -1
+		run.progress[1] = -1
 
 	# --- Climbing moves (on a ridged slope) ---
 	var rseg := _find_ridged()
 	var ridges: Array = rseg.grabs.filter(func(g): return g.kind == "ridge")
+	print("  ridged ramp: %s, %d ridges, %.0f° (zone %d)" % [rseg.surface, ridges.size(), rseg.slope_deg, rseg.zone])
 	if ridges.size() >= 2:
 		var r: GrabLine = ridges[1]
 
@@ -118,11 +179,11 @@ func _selftest() -> void:
 		results["hanging drains grip"] = player.hanging == r and player.grip < g0
 
 		# 8. Shimmy sideways along the ridge.
-		var x0 := player.global_position.x
+		var x0 := player.global_position.dot(r.axis)
 		player.input_dir = Vector2(1, 0)
 		await _frames(40)
 		player.input_dir = Vector2.ZERO
-		results["shimmy along a ridge"] = absf(player.global_position.x - x0) > 0.5
+		results["shimmy along a ridge"] = absf(player.global_position.dot(r.axis) - x0) > 0.5
 
 		# 9. Jump pulls you up over the ridge.
 		player.grab_held = false
@@ -168,14 +229,15 @@ func _selftest() -> void:
 	await _frames(40)
 	results["dive goes up the slope"] = (player.global_position - a0).dot(up_dir) > s0 + 1.5
 
-	# 13. Slide on purpose, then let go of Slide with grip: you dig in and stop.
-	_place(seg, 0.9)
+	# 13. Slide on purpose, then let go of Slide with grip: you dig in and stop (not on ice).
+	var grippy := _find_segment("dry") if seg.surface == "ice" else seg
+	_place(grippy, 0.9)
 	player.slide_held = true
 	await _frames(45)
 	var fast := player.velocity.length()
 	player.slide_held = false
 	await _frames(240)
-	results["slide on purpose then brake"] = fast > 1.5 and not player.sliding and player.velocity.length() < 1.0
+	results["slide on purpose then brake"] = fast > 1.0 and not player.sliding and player.velocity.length() < 1.0
 
 	await _coop_tests(results, seg)
 
@@ -256,9 +318,9 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 	await _frames(30)
 
 	# C6. Haul: A on camp 1, B hanging on the lip just below; A pulls B up.
-	var lip := _camp_lip(0)
+	var lip := slide.camp_lip(0)
 	if lip:
-		_reset(a, lip.point(0) - lip.downhill * 1.6 + Vector3.UP * 0.3)
+		_reset(a, lip.point(0) + lip.climb * 1.6 + Vector3.UP * 0.3)
 		_reset(b, lip.hang_point(1.0))
 		b.grab_held = true
 		b._catch(lip)
@@ -299,25 +361,22 @@ func _reset(p: Player, pos: Vector3) -> void:
 	p.reset_intent()
 	p.grip = Player.MAX_GRIP
 	p.wetness = 0.0
+	_face_uphill(p)
 
 
-## The lip where zone `zone`'s last ramp meets its camp.
-func _camp_lip(zone: int) -> GrabLine:
-	var last: Dictionary = {}
-	for s in slide.segments:
-		if s.zone == zone:
-			last = s
-	for g in last.get("grabs", []):
-		if g.kind == "lip":
-			return g
-	return null
 
-
+## A long ramp with this surface, else the longest ramp you can hold on (not pad / slime).
 func _find_segment(surface: String) -> Dictionary:
+	var best := {}
+	var best_len := 0.0
 	for s in slide.segments:
-		if s.surface == surface:
+		var length: float = s.a.distance_to(s.b)
+		if s.surface == surface and length >= 10.0:
 			return s
-	return slide.segments[slide.segments.size() / 2]
+		if not (s.surface in ["pad", "slime"]) and length > best_len:
+			best = s
+			best_len = length
+	return best
 
 
 func _find_ridged() -> Dictionary:
@@ -342,6 +401,13 @@ func _place_at(pos: Vector3) -> void:
 	player.reset_intent()
 	player.grip = Player.MAX_GRIP
 	player.wetness = 0.0
+	_face_uphill(player)
+
+
+## Turn a climber to face up the slope where they are (the route turns now).
+func _face_uphill(p: Player) -> void:
+	var up := -slide.downhill_at(p.global_position)
+	p.yaw = atan2(-up.x, -up.z)
 
 
 func _frames(n: int) -> void:

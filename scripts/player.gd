@@ -680,8 +680,9 @@ func _hauled_by(peer: int) -> void:
 	if not is_local or hauler == null or not is_hanging():
 		return
 	# Up onto the ledge, next to the one who pulled you.
-	var side := hauler.global_position.direction_to(global_position)
-	side = Vector3(signf(side.x), 0, 0) if absf(side.x) > 0.05 else Vector3.RIGHT
+	var up_slope := -hauler.downhill_here()
+	var right := Vector3.UP.cross(Vector3(up_slope.x, 0, up_slope.z)).normalized()
+	var side := right if right.dot(global_position - hauler.global_position) >= 0.0 else -right
 	teleport(hauler.global_position + side * 0.9 + Vector3.UP * 0.2)
 	_regrab_timer = REGRAB_DELAY
 

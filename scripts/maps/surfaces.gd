@@ -33,4 +33,7 @@ const DEFAULT_COLOURS := {
 	"camp": Color(1.0, 0.8, 0.3),
 	"pool": Color(0.3, 0.75, 0.9),
 	"summit": Color(1.0, 0.35, 0.45),
+	"step": Color(1.0, 0.5, 0.35),
+	"tube": Color(0.95, 0.55, 0.85),
+	"pillar": Color(0.85, 0.87, 0.92),
 }

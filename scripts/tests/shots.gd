@@ -7,6 +7,10 @@ var out_dir := "user://shots"
 var map_id := Maps.DEFAULT
 var seed_value := 42
 var _cam: Camera3D
+var run: Run
+var slide: SlideBuilder
+var me: Player
+var mates: Array[Player] = []
 
 
 func _ready() -> void:
@@ -18,13 +22,12 @@ func _tour() -> void:
 	Net.play_solo()
 	Net.start_run({"map": map_id, "seed": seed_value})
 	await _frames(3)
-	var run := get_parent().get_node("Run") as Run
-	var me := run.local
+	run = get_parent().get_node("Run") as Run
+	me = run.local
 	me.use_input = false
-	var slide := run.slide
+	slide = run.slide
 
 	# Stand-in teammates so the shots show other climbers.
-	var mates: Array[Player] = []
 	for i in 2:
 		var m := Player.new()
 		m.is_local = false
@@ -37,118 +40,161 @@ func _tour() -> void:
 		run.climbers[m.owner_peer] = m
 		run.progress[m.owner_peer] = -1
 		mates.append(m)
-
 	_cam = Camera3D.new()
 	_cam.fov = 60
+	_cam.far = 2000
 	run.add_child(_cam)
-	var top := slide.summit
-	var mid := (slide.spawn + top) / 2
+	_park_mates()
 
-	# 1. The whole slide, from low down and off to one side.
-	_look(slide.spawn + Vector3(70, 25, -60), mid + Vector3(0, -20, 0))
-	await _shot("01_whole_slide")
+	# 1. The whole route from far off.
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for sg in slide.segments:
+		lo = lo.min(sg.a)
+		hi = hi.max(sg.b)
+	var centre := (lo + hi) / 2
+	var size := (hi - lo).length()
+	_third(centre + Vector3(1.0, 0.35, -0.6).normalized() * size * 1.0, centre)
+	await _shot("01_whole_route")
 
-	# 2. From the splash pool, looking up the slide.
-	_look(slide.spawn + Vector3(-9, 3, -12), slide.spawn + Vector3(0, 12, 30))
-	_put(mates[0], slide.spawn + Vector3(-2, 0, 2), PI)
-	_put(mates[1], slide.spawn + Vector3(2, 0, 1), PI)
+	# 2. From the splash pool, looking up.
+	var first: Dictionary = slide.segments[0]
+	_third(slide.spawn + Vector3(-6, 3, -10), first.b + Vector3.UP * 4)
+	_put(mates[0], slide.spawn + Vector3(-2, -1.2, 2), PI)
+	_put(mates[1], slide.spawn + Vector3(2, -1.2, 1), PI)
 	await _shot("02_bottom_looking_up")
+	_park_mates()
 
-	# 3. A teammate hanging on a ridge, seen from beside the slide.
-	var seg := _ridged(slide)
-	var ridges: Array = seg.grabs.filter(func(g): return g.kind == "ridge")
-	var r: GrabLine = ridges[min(1, ridges.size() - 1)]
-	_put(mates[0], r.hang_point(-1.0), PI)
-	_hang_pose(mates[0], true)
-	_put(mates[1], r.top_point(1.5) - r.downhill * 2.0, PI)
-	_look(r.global_position + Vector3(9, 5, -6), r.global_position)
-	await _shot("03_hanging_on_a_ridge")
+	# 3. A banked turn, from above.
+	var turn := _first_kind("turn", 3)
+	if not turn.is_empty():
+		var tc: Vector3 = turn.b
+		_third(tc + Vector3.UP * 16 - (turn.b - turn.a).normalized() * 10 + turn.right * 8, tc)
+		await _shot("03_banked_turn")
 
-	# 4. First person: hanging on that ridge yourself (with the HUD).
-	run.remove_child(_cam)
-	me.teleport(r.hang_point(1.5))
-	me.grab_held = true
-	await _frames(10)
-	me.pitch = 0.35
-	await _shot("04_first_person_hanging")
-
-	# 5. First person on a wet slope, looking up at a teammate.
-	me.reset_intent()
-	_hang_pose(mates[0], false)
-	_put(mates[0], seg.a.lerp(seg.b, 0.7) + seg.normal * 0.05, 0.0)
-	me.teleport(seg.a.lerp(seg.b, 0.35) + seg.normal * 0.3)
-	me.pitch = 0.1
-	await _frames(5)
-	await _shot("05_first_person_climbing")
-
-	# 6. A camp (checkpoint) from above.
-	if slide.camps.size() > 0:
-		run.add_child(_cam)
-		var camp: Vector3 = slide.camps[0].respawn
-		_look(camp + Vector3(12, 14, -14), camp)
-		_cam.current = true
-		await _shot("06_camp")
-
-	# --- Co-op poses (stand-ins posed by hand; flags drive their HUD / crouch) ---
-	if _cam.get_parent() == null:
-		run.add_child(_cam)
-	var down: Vector3 = r.downhill
-	var side := Vector3.RIGHT
-
-	# 7. A chain: Sam hangs on a ridge, Alex hangs on Sam's legs.
-	_put(mates[0], r.hang_point(0.0), PI)
-	_put(mates[1], r.hang_point(0.0) + down * Player.HANG_BELOW_PLAYER, PI)
-	_hang_pose(mates[0], true)
-	_hang_pose(mates[1], true)
-	me.teleport(slide.spawn)
-	_look(r.global_position + side * 5.0 + down * 4.0 + Vector3.UP * 6.0, r.global_position + down * 1.2)
-	await _shot("07_chain")
-
-	# 8. Boost: Sam braces on the slope, Alex is in the air above him.
-	var mid_seg: Vector3 = seg.a.lerp(seg.b, 0.5)
-	_hang_pose(mates[0], false)
-	_hang_pose(mates[1], false)
-	_put(mates[0], mid_seg, PI)
-	_crouch(mates[0], true)
-	_put(mates[1], mid_seg - down * 1.2 + Vector3.UP * 1.8, PI)
-	_look(mid_seg + side * 5.0 + down * 5.0 + Vector3.UP * 6.0, mid_seg + Vector3.UP * 1.0)
-	await _shot("08_boost")
-
-	# 9. First person: about to jump off Sam (HUD prompt).
-	mates[0].net_flags = Player.Flag.BRACING
-	_put(mates[1], slide.spawn + Vector3(30, 0, 0), 0.0)
-	run.remove_child(_cam)
-	me.teleport(mid_seg + down * 0.6 + seg.normal * 0.2)
-	me.pitch = -0.25
-	await _frames(6)
-	await _shot("09_first_person_boost")
-	mates[0].net_flags = 0
-	_crouch(mates[0], false)
-
-	# 10. Haul: Sam on camp 1 reaching down, Alex hanging on the lip.
-	var lip := _camp_lip(slide, 0)
-	if lip:
-		run.add_child(_cam)
-		me.teleport(slide.spawn)
-		_put(mates[0], lip.point(0.0) - lip.downhill * 0.8, 0.0)
-		_put(mates[1], lip.hang_point(0.4), PI)
+	# 4. A step: Sam braces at the foot, Alex hangs on the lip, Sam's about to be climbed.
+	if not slide.steps.is_empty():
+		var st: Dictionary = slide.steps[0]
+		var lip: GrabLine = st.lip
+		var base: Vector3 = lip.global_position + Vector3.DOWN * float(st.height) - lip.climb * 0.9
+		_put(mates[0], base - lip.axis * 1.2, PI)
+		_crouch(mates[0], true)
+		_put(mates[1], lip.hang_point(1.2), PI)
 		_hang_pose(mates[1], true)
-		_look(lip.global_position + side * 4.0 + lip.downhill * 6.0 + Vector3.UP * 5.0, lip.global_position)
-		await _shot("10_haul")
+		_third(lip.global_position - lip.climb * 9.0 + lip.axis * 5.0 + Vector3.UP * 1.5, lip.global_position + Vector3.DOWN * 1.0)
+		await _shot("04_step")
+		_crouch(mates[0], false)
+		_hang_pose(mates[1], false)
+		_park_mates()
+
+	# 5. A split: steep chute on one side, ridged steps lane on the other.
+	if not slide.splits.is_empty():
+		var sp: Dictionary = slide.splits[0]
+		var fwd: Vector3 = sp.fwd
+		var fork: Vector3 = sp.fork
+		var merge: Vector3 = sp.merge
+		var chute: Dictionary = sp.chute
+		_put(mates[0], chute.a.lerp(chute.b, 0.45), PI)
+		var lane: Dictionary = sp.steps[0]
+		_put(mates[1], lane.a.lerp(lane.b, 0.6), PI)
+		_third(fork - fwd * 8.0 + Vector3.UP * 7.0, fork.lerp(merge, 0.55))
+		await _shot("05_split")
+		_park_mates()
+
+	# 6. The spiral tube zone from outside (if this map has one).
+	var tube_zone := -1
+	for zi in slide.map.zones.size():
+		if slide.map.zones[zi].tube:
+			tube_zone = zi
+	if tube_zone >= 0:
+		var tlo := Vector3.INF
+		var thi := -Vector3.INF
+		for sg in slide.segments:
+			if sg.zone == tube_zone:
+				tlo = tlo.min(sg.a)
+				thi = thi.max(sg.b)
+		var tcen := (tlo + thi) / 2
+		_third(tcen + Vector3(1, 0.5, -1).normalized() * maxf((thi - tlo).length() * 1.1, 30.0), tcen)
+		await _shot("06_spiral_tube")
+
+	# 7. First person at the foot of a split, choosing a lane.
+	if not slide.splits.is_empty():
+		var sp2: Dictionary = slide.splits[0]
+		_first_person(Vector3(sp2.fork) + Vector3(sp2.fwd) * 1.0, Vector3(sp2.fwd), 0.25)
+		await _frames(6)
+		await _shot("07_first_person_split")
+
+	# 8. A chain: Sam hangs on a ridge, Alex hangs on Sam.
+	var seg := _ridged()
+	var ridges: Array = seg.grabs.filter(func(g): return g.kind == "ridge")
+	if ridges.size() > 0:
+		var r: GrabLine = ridges[min(1, ridges.size() - 1)]
+		var side: Vector3 = seg.right
+		_put(mates[0], r.hang_point(0.0), PI)
+		_put(mates[1], r.hang_point(0.0) + r.downhill * Player.HANG_BELOW_PLAYER, PI)
+		_hang_pose(mates[0], true)
+		_hang_pose(mates[1], true)
+		_third(r.global_position + side * 5.0 + r.downhill * 4.0 + Vector3.UP * 6.0, r.global_position + r.downhill * 1.2)
+		await _shot("08_chain")
+		_hang_pose(mates[0], false)
+		_hang_pose(mates[1], false)
+
+		# 9. First person: about to jump off Sam, who's bracing (HUD prompt).
+		var mid_seg: Vector3 = seg.a.lerp(seg.b, 0.5)
+		_put(mates[0], mid_seg, _yaw_up(seg))
+		_crouch(mates[0], true)
+		mates[0].net_flags = Player.Flag.BRACING
+		_put(mates[1], slide.spawn + Vector3(30, 0, 0), 0.0)
+		_first_person(mid_seg - (seg.b - seg.a).normalized() * 0.6 + seg.normal * 0.2, -r.downhill, -0.25)
+		await _frames(6)
+		await _shot("09_first_person_boost")
+		mates[0].net_flags = 0
+		_crouch(mates[0], false)
+		_park_mates()
+
+	# 10. A camp from above.
+	if slide.camps.size() > 0:
+		var camp: Vector3 = slide.camps[0].respawn
+		var h: Vector3 = slide.camps[0].heading
+		_third(camp - h * 14 + Vector3.UP * 12 + h.cross(Vector3.UP) * 10, camp)
+		await _shot("10_camp")
 
 	print("SHOTS saved to %s" % ProjectSettings.globalize_path(out_dir))
 	get_tree().quit(0)
 
 
-func _look(from: Vector3, at: Vector3) -> void:
+## Third-person camera (the free one).
+func _third(from: Vector3, at: Vector3) -> void:
+	if _cam.get_parent() == null:
+		run.add_child(_cam)
 	_cam.global_position = from
 	_cam.look_at(at)
 	_cam.current = true
 
 
+## First person: the player's own camera and HUD, looking along `look`.
+func _first_person(pos: Vector3, look: Vector3, pitch: float) -> void:
+	if _cam.get_parent():
+		run.remove_child(_cam)
+	me.teleport(pos)
+	me.yaw = atan2(-look.x, -look.z)
+	me.pitch = pitch
+	me.camera.current = true
+
+
 func _put(p: Player, pos: Vector3, yaw: float) -> void:
 	p.global_position = pos
 	p.rotation.y = yaw
+
+
+func _park_mates() -> void:
+	for i in mates.size():
+		_put(mates[i], Vector3(500 + i * 5, -40, 0), 0.0)
+
+
+func _yaw_up(seg: Dictionary) -> float:
+	var up: Vector3 = seg.b - seg.a
+	return atan2(-up.x, -up.z) + PI
 
 
 ## Stand-ins have no network state: set their flags so they pose (and the HUD reads them).
@@ -162,18 +208,15 @@ func _crouch(p: Player, on: bool) -> void:
 		p._body.scale.y = 0.65 if on else 1.0
 
 
-func _camp_lip(slide: SlideBuilder, zone: int) -> GrabLine:
-	var last: Dictionary = {}
-	for sg in slide.segments:
-		if sg.zone == zone:
-			last = sg
-	for g in last.get("grabs", []):
-		if g.kind == "lip":
-			return g
-	return null
+func _first_kind(kind: String, min_zone := 0) -> Dictionary:
+	for zone in range(min_zone, -1, -1):
+		for sg in slide.segments:
+			if sg.kind == kind and sg.zone >= zone:
+				return sg
+	return {}
 
 
-func _ridged(slide: SlideBuilder) -> Dictionary:
+func _ridged() -> Dictionary:
 	for s in slide.segments:
 		if s.grabs.filter(func(g): return g.kind == "ridge").size() >= 3 and s.surface == "wet":
 			return s
