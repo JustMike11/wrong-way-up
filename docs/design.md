@@ -1,0 +1,150 @@
+# Wrong Way Up — Design Doc
+
+Read this at the start of every AI coding session. Keep it short and current.
+
+## Pitch
+Climb a massive slide together. An online co-op climbing game in the spirit of
+PEAK: 1–4 players start at the bottom of a slide so tall it disappears into the clouds,
+and have to work together to reach the top. It's too slippery to climb alone. Chain up,
+boost, haul each other over ledges, and try not to slide all the way back down.
+A full run takes around 60 minutes (tune after playtests). Several maps, each a
+different giant slide.
+
+## Platform & tech
+- Repo: https://github.com/JustMike11/wrong-way-up (private). Commit after every working step
+- Steam (PC, Steam Deck friendly, controller support)
+- Godot 4.7.2, Jolt physics, GDScript
+- GodotSteam for lobbies, invites, P2P networking, achievements
+- Host-authoritative networking, same pattern as Crowd Hunt / Banger Run
+- Built by vibe coding: one feature per session, test after every change, commit to git
+
+## Core loop
+1. Spawn at the bottom of the slide with your team.
+2. **Climb**: scramble up slippery surfaces while your grip drains.
+3. **Cooperate**: chain, boost and haul each other through sections one player can't do.
+4. **Rest** on ledges to recover grip and dry off.
+5. **Reach a camp** together to lock in a checkpoint for the next zone.
+6. **Slip**: a fall sends you sliding back down, maybe a long way. Teammates can try to catch you.
+7. Everyone at the summit = run complete.
+
+## Movement & grip
+- **Grip** is the stamina bar (like PEAK's stamina). Climbing, holding and hauling drain it.
+- **Wetness** lowers your max grip. Getting sprayed or sliding through water soaks you.
+  Dry spots, towels and rest ledges dry you out.
+- **Surfaces**: dry (normal), wet (fast drain), slime (can't hold, only slide), ice
+  (very slippery but doesn't soak you), grip pads (safe footing), ridges (footholds).
+  Surfaces are shared by all maps; each map mixes them differently.
+- **Moves**: walk / scramble, jump, dive, grab (hold a ridge, edge or player), let go,
+  slide on purpose (belly / back, steer by leaning) to get down quickly.
+- **Sliding back**: when you lose grip you slide with momentum. Grab something or someone
+  to stop. Hitting a teammate can knock them off too.
+- Physics-driven characters with a simple active ragdoll for wipeouts. Floppy is funny,
+  but controls must stay readable.
+
+## Falling, lives & modes
+**Normal (default): no lives.**
+- A fall never takes you below the last camp. Camps are long flat landings that stop a
+  slide, and anyone who falls off the course respawns at the team's last camp.
+- **Rescue**: teammates above can wait on a ledge, throw a rope, or haul you up.
+- **Exhausted**: grip at zero while holding on = you go limp for a few seconds.
+  A teammate can grab you or drag you to a ledge; otherwise you slide. No death.
+
+**Hardcore:** camps are rest stops only, not floors. One bad slip can take you all the way
+to the bottom. Rarer items. Whole team at the bottom = run over. Separate leaderboard.
+
+**Solo:** a hard challenge mode with more ledges and items (normal rules).
+
+## Co-op moves
+| Move | How it works |
+|---|---|
+| **Grab player** | Hold a teammate's hand / ankle. Their weight drains your grip faster |
+| **Human chain** | Anchor holds a ridge, others hang below and climb over each other |
+| **Boost** | Crouch; a teammate steps off your back for a big jump |
+| **Haul** | From a ledge, pull a dangling teammate up (costs a lot of grip) |
+| **Catch** | Grab someone sliding past you. Timing-based, can drag you down too |
+| **Carry / drag** | Move an exhausted teammate to a ledge to recover |
+| **Rope throw** | With a rope item, anchor at the top and let others climb it |
+
+Most sections are designed to need at least 2 players.
+
+## Items (limited slots, found on ledges and at camps)
+Suction cups (temporary hold), towel (dry you or a patch), rope, plunger grapple,
+grip chalk / rubber gloves, snacks / energy drink (restore grip), float ring (slows a fall).
+Maps can add their own items (e.g. ice picks on Frozen Flume).
+
+## Maps
+Each map is a different giant slide with its own theme, zones, surface mix, hazards and
+length. Players pick a map in the lobby; each map has its own daily seed and leaderboards.
+
+| Map | Status | Hook |
+|---|---|---|
+| **The Big Slide** | launch | Summer water park in the sky. The original 5 zones below |
+| **Frozen Flume** | planned | Ice slide up a mountain. Ice is fast but doesn't soak you; blizzards, icicles |
+| **Jungle Falls** | idea | Slide carved into a waterfall. Vines to grab, mud, waterfall surges |
+| **Volcano Run** | idea | Hot slime, steam vents that dry you (good) but push you (bad) |
+| **Haunted Helter-Skelter** | idea | Spiral tower slide at night, lights that go out, ghosts that grab |
+| **Orbital Slide** | idea | Space station slide, low gravity, big floaty boosts |
+
+**How maps are built (tech):**
+- A map is a **MapDef**: id, title, theme colours, gravity, target length, and a list of
+  **ZoneDefs** (segments, slope range, width, surface weights, ridge chance, rest-ledge
+  spacing, hazards).
+- Map definitions live in `scripts/maps/defs/`, one file per map, registered in
+  `scripts/maps/maps.gd`. Adding a map = new def file + one line in the registry.
+- The **SlideBuilder** turns any MapDef + seed into a course. Kit pieces (ramps, ledges,
+  camps, hazards) are shared; maps reskin and remix them, and can add their own pieces.
+- Later: in-game slide editor and Steam Workshop for player-made slides.
+
+## Zones: The Big Slide
+| # | Zone | Hook |
+|---|---|---|
+| 1 | **Kiddie Pool** | Gentle, wide, lots of ridges. Teaches grip, chaining, boosting, hauling |
+| 2 | **Sprinkler Fields** | Constant spray and timed sprinklers. Grip and wetness management |
+| 3 | **The Flumes** | Enclosed tubes and twists. Tight, claustrophobic, chaining in tubes |
+| 4 | **Slime Works** | Patches you can't hold. Route around or chain across them |
+| 5 | **Storm Summit** | Wind, rain, very few holds. The final push |
+
+## Hazards (shared pool; maps choose which to use)
+Water jets / cannons, timed sprinklers, soap / slime spills, rolling balls and rubber rings,
+sweeper arms, wind gusts, waves (a surge down the slide every so often).
+
+## Run scoring
+Time to summit, number of slide-backs, longest fall, items used. Daily seed leaderboard
+per map (normal and hardcore). Post-run stats screen with funny awards
+(Most Caught, Biggest Fall, Team Anchor).
+
+## Look
+Bright and stylised. The Big Slide: blue and white slide, colourful inflatables, sunny at
+the bottom turning stormy near the summit. Simple characters in swimwear / goggles /
+armbands; cosmetics later. Each map has its own palette.
+
+## Build order
+0. ✅ Repo scaffold: map framework (MapDef / ZoneDef / registry), seeded greybox slide
+   builder, first-person player with grip, wetness and slide-back, camps as checkpoints,
+   two maps (Big Slide + Frozen Flume placeholder), `--selftest` and `--maptest`
+1. Climbing feel: grab ridges and edges, scramble, dive, tune grip and slide numbers
+2. Second player: grab player, chain, boost, haul, catch (local test first)
+3. Rest ledges and camps polish, one full Big Slide Zone 1
+4. Online 2–4 players (ENet first, then GodotSteam), map pick in lobby
+5. Items and hazards, exhausted state
+6. Zones 2–5 as kit pieces, curves and tubes in the builder
+7. Hardcore mode, second real map (Frozen Flume)
+8. Art pass, audio, menus, stats screen, Steam page
+
+## Code map
+- `scripts/main.gd` picks map + seed, builds the world, spawns the player, checkpoints, tests
+- `scripts/player.gd` first-person climber: grip, wetness, holding vs sliding
+- `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
+- `scripts/slide/slide_builder.gd` builds any MapDef + seed into a greybox course
+- `scripts/maps/` MapDef, ZoneDef, Surfaces (shared surface rules), Maps registry
+- `scripts/maps/defs/` one file per map
+
+## Open questions
+- Exact height and run length (tune after playtests)
+
+## Rules for the AI
+- Godot 4.7 GDScript, typed where reasonable
+- Prefer building in code / plain-text scenes so changes stay reviewable
+- Small changes, keep the game runnable after every step
+- Never hard-code one map: gameplay reads from the MapDef
+- Run `godot --headless -- --selftest` and `-- --maptest` after gameplay changes

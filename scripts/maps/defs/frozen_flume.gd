@@ -1,0 +1,37 @@
+extends RefCounted
+## Frozen Flume: ice slide up a mountain. Placeholder second map, proves the map system.
+
+
+static func make() -> MapDef:
+	var m := MapDef.new()
+	m.id = "frozen_flume"
+	m.title = "Frozen Flume"
+	m.blurb = "An ice slide up a mountain. Fast, cold, and it never soaks you."
+	m.target_minutes = 60
+	m.sky_top = Color(0.55, 0.65, 0.8)
+	m.sky_horizon = Color(0.9, 0.93, 0.97)
+	m.colours = {
+		"dry": Color(0.97, 0.98, 1.0),
+		"wall": Color(0.6, 0.75, 0.9),
+		"camp": Color(0.85, 0.45, 0.25),
+	}
+	m.zones = [
+		ZoneDef.from({
+			"id": "foothills", "title": "Foothills",
+			"segments": 5, "slope_deg": Vector2(12, 20), "width": 10.0,
+			"surfaces": {"dry": 3, "ice": 2, "pad": 1}, "ridge_chance": 0.8,
+		}),
+		ZoneDef.from({
+			"id": "glacier", "title": "The Glacier",
+			"segments": 7, "slope_deg": Vector2(18, 28), "width": 8.0,
+			"surfaces": {"dry": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
+			"hazards": PackedStringArray(["icicles"]),
+		}),
+		ZoneDef.from({
+			"id": "blizzard_peak", "title": "Blizzard Peak",
+			"segments": 7, "slope_deg": Vector2(24, 34), "width": 6.0,
+			"surfaces": {"ice": 6, "pad": 1}, "ridge_chance": 0.35,
+			"rest_every": 3, "hazards": PackedStringArray(["wind"]),
+		}),
+	]
+	return m
