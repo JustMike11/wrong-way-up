@@ -8,6 +8,7 @@ static func make() -> MapDef:
 	m.title = "Frozen Flume"
 	m.blurb = "An ice slide up a mountain. Fast, cold, and it never soaks you."
 	m.target_minutes = 60
+	m.style = "frozen"
 	m.sky_top = Color(0.55, 0.65, 0.8)
 	m.sky_horizon = Color(0.9, 0.93, 0.97)
 	m.colours = {

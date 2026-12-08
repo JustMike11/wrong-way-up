@@ -7,6 +7,8 @@ var title := ""
 var blurb := ""
 var gravity := 9.8
 var target_minutes := 60
+## Which prop set dresses the slide (scripts/slide/dressing.gd): "water_park" or "frozen".
+var style := "water_park"
 var zones: Array[ZoneDef] = []
 ## Colours per surface / piece. Missing keys fall back to Surfaces.DEFAULT_COLOURS.
 var colours := {}

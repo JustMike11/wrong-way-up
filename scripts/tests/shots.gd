@@ -159,6 +159,45 @@ func _tour() -> void:
 		_third(camp - h * 14 + Vector3.UP * 12 + h.cross(Vector3.UP) * 10, camp)
 		await _shot("10_camp")
 
+	# 11. The splash pool: water, rings, lifeguard chair, umbrellas.
+	var pool: Dictionary = slide.platforms[0]
+	var pc: Vector3 = pool.centre
+	_third(pc + Vector3(7, 2.5, -9), pc + Vector3(0, 0.5, 1))
+	await _shot("11_pool")
+
+	# 12. A camp: flags, sign, umbrella, rings.
+	for pl in slide.platforms:
+		if pl.kind == "camp":
+			var cc: Vector3 = pl.centre
+			var ch: Vector3 = pl.heading
+			_third(cc - ch * 9.0 + ch.cross(Vector3.UP) * 6.0 + Vector3.UP * 3.0, cc + Vector3.UP * 1.5)
+			await _shot("12_camp_props")
+			break
+
+	# 13. A waterfall pouring down a step, with spray.
+	for st in slide.steps:
+		var lp: GrabLine = st.lip
+		if slide.map.zones[st.zone].surfaces.has("wet"):
+			var foot: Vector3 = lp.global_position + Vector3.DOWN * float(st.height)
+			_third(foot - lp.climb * 6.0 + lp.axis * 3.0 + Vector3.UP * 1.6, foot + Vector3.UP * float(st.height) * 0.5)
+			await _shot("13_waterfall_step")
+			break
+
+	# 14. A giant prop floating beside the route.
+	var dressing := slide.get_node_or_null("Dressing") as Dressing
+	if dressing and dressing.sky_things.size() > 0:
+		var thing: Node3D = dressing.sky_things[min(1, dressing.sky_things.size() - 1)]
+		var tp := thing.global_position
+		_third(tp + Vector3(14, 6, 14), tp + Vector3.UP * 1.5)
+		await _shot("14_sky_prop")
+
+	# 15. First person on a wet ramp: flowing water.
+	var wet := _first_wet()
+	if not wet.is_empty():
+		_first_person(Vector3(wet.a).lerp(wet.b, 0.2) + Vector3(wet.normal) * 0.2, Vector3(wet.b) - Vector3(wet.a), -0.35)
+		await _frames(6)
+		await _shot("15_first_person_water")
+
 	print("SHOTS saved to %s" % ProjectSettings.globalize_path(out_dir))
 	get_tree().quit(0)
 
@@ -213,6 +252,13 @@ func _first_kind(kind: String, min_zone := 0) -> Dictionary:
 		for sg in slide.segments:
 			if sg.kind == kind and sg.zone >= zone:
 				return sg
+	return {}
+
+
+func _first_wet() -> Dictionary:
+	for sg in slide.segments:
+		if sg.surface == "wet" and sg.kind == "straight" and Vector3(sg.a).distance_to(sg.b) > 10.0:
+			return sg
 	return {}
 
 

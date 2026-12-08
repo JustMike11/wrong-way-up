@@ -43,6 +43,8 @@ var _yaw := 0.0                    ## heading as a yaw angle (0 = +Z)
 var _materials := {}
 var _piece_index := 0
 var _vis := RandomNumberGenerator.new()  ## looks-only randomness, so dressing never changes the layout
+## Flat places for dressing: {kind (pool / ledge / camp / summit / fork / merge), centre, size, heading}
+var platforms: Array[Dictionary] = []
 
 
 func build(p_map: MapDef, seed_value: int) -> void:
@@ -52,6 +54,7 @@ func build(p_map: MapDef, seed_value: int) -> void:
 		c.queue_free()
 	segments.clear()
 	camps.clear()
+	platforms.clear()
 	steps.clear()
 	splits.clear()
 	_p = Vector3.ZERO
@@ -101,6 +104,10 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	_puff(top_centre, top_size)
 	_trigger(top_centre, top_size, func(body: Player): summit_reached.emit(body))
 	summit = top_centre + Vector3(0, 1.2, 0)
+	var dressing := Dressing.new()
+	dressing.name = "Dressing"
+	add_child(dressing)
+	dressing.dress(self, _vis)
 
 
 func height() -> float:
@@ -218,6 +225,7 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 	walls.set_meta("surface", "dry")
 	walls.set_meta("piece", "barrier")
 	var t := RAMP_THICKNESS
+	var along := 0.0
 	for i in frames.size() - 1:
 		var A: Dictionary = frames[i]
 		var B: Dictionary = frames[i + 1]
@@ -243,8 +251,14 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 				Vector3(0.4, BARRIER_HEIGHT, length)))
 		if tube:
 			walls.add_child(_block(Transform3D(bas, mid + n * (side_h + 0.15)), Vector3(width + 0.6, 0.3, length)))
-		# Floor (top) and its underside.
-		_strip(floor_st, ac - ar * hw, ac + ar * hw, bc - br * hw, bc + br * hw, an, bn)
+		# Floor (top), with UVs in metres (u across, v along) for the water flow, and its underside.
+		var va := along
+		along += ac.distance_to(bc)
+		for v in [[ac - ar * hw, an, Vector2(-hw, va)], [ac + ar * hw, an, Vector2(hw, va)], [bc + br * hw, bn, Vector2(hw, along)],
+				[ac - ar * hw, an, Vector2(-hw, va)], [bc + br * hw, bn, Vector2(hw, along)], [bc - br * hw, bn, Vector2(-hw, along)]]:
+			floor_st.set_normal(v[1])
+			floor_st.set_uv(v[2])
+			floor_st.add_vertex(v[0])
 		_strip(side_st, ac - ar * hw - an * t, ac + ar * hw - an * t, bc - br * hw - bn * t, bc + br * hw - bn * t, -an, -bn)
 		for side: float in [-1.0, 1.0]:
 			var ea := ac + ar * hw * side
@@ -264,7 +278,7 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 			_strip(roof_st, ra - ar * hw, ra + ar * hw, rb - br * hw, rb + br * hw, -an, -bn)
 	var mesh := ArrayMesh.new()
 	floor_st.commit(mesh)
-	mesh.surface_set_material(0, _material(surface))
+	mesh.surface_set_material(0, Water.material(surface, true) if Water.is_water(surface) else _material(surface))
 	side_st.commit(mesh)
 	mesh.surface_set_material(1, _material("wall"))
 	if tube:
@@ -312,6 +326,10 @@ func _build_step(zi: int, zone: ZoneDef, at: Vector3, fwd: Vector3, width: float
 		_box(Transform3D(basis, at + basis.x * side * (width / 2 + 0.15) + fwd * STEP_LANDING / 2 + Vector3.UP * (h + 0.4 - size.y / 2)),
 			Vector3(0.3, size.y + 0.8, STEP_LANDING), "dry", "wall")
 	var lip := _grab_line(at + Vector3.UP * h, Vector3.DOWN, basis.x, width - 0.3, "lip", fwd)
+	if zone.surfaces.has("wet"):
+		# Water spilling over the step: a sheet down the face and spray at the foot.
+		add_child(Water.waterfall(at + Vector3.UP * h, -fwd, basis.x, width - 0.6, h))
+		add_child(Water.spray(at - fwd * 0.4 + Vector3.UP * 0.1, -fwd, width - 1.0))
 	steps.append({"zone": zi, "lip": lip, "height": h})
 
 
@@ -430,6 +448,7 @@ func _grab_line(at: Vector3, downhill: Vector3, axis: Vector3, width: float, kin
 ## invisible barriers along both sides (a slide coming off a turn mustn't skate off the edge).
 func _flat(centre: Vector3, size: Vector3, surface: String, colour_key: String) -> void:
 	var basis := _flat_basis(_fwd())
+	platforms.append({"kind": colour_key, "centre": centre, "size": size, "heading": _fwd()})
 	_box(Transform3D(basis, centre - Vector3(0, size.y / 2, 0)), size, surface, colour_key)
 	for side: float in [-1.0, 1.0]:
 		_barrier(Transform3D(basis, centre + basis.x * side * (size.x / 2 + 0.2) + Vector3.UP * (BARRIER_HEIGHT / 2 - 0.3)),
@@ -530,7 +549,9 @@ func _trigger(centre: Vector3, size: Vector3, on_enter: Callable) -> void:
 	add_child(area)
 
 
-func _material(key: String) -> StandardMaterial3D:
+func _material(key: String) -> Material:
+	if Water.is_water(key):
+		return Water.material(key, false)
 	if not _materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = map.colour(key)
