@@ -17,16 +17,25 @@ func _ready() -> void:
 	_label = _make_label(20)
 	_label.position = Vector2(24, 20)
 	_team = _make_label(18)
-	_team.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_team.position = Vector2(-380, 20)
+	_team.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_team.offset_left = -520
+	_team.offset_right = -24
+	_team.offset_top = 20
 	_team.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_team.custom_minimum_size = Vector2(360, 0)
 	_prompt = _make_label(26)
-	_prompt.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt.position += Vector2(-160, 60)
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt.offset_left = -600
+	_prompt.offset_right = 600
+	_prompt.offset_top = -140
+	_prompt.offset_bottom = -100
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_announce = _make_label(34)
-	_announce.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_announce.position += Vector2(-260, 120)
+	_announce.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_announce.offset_left = -600
+	_announce.offset_right = 600
+	_announce.offset_top = 110
+	_announce.offset_bottom = 160
+	_announce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	run.announce.connect(func(t: String):
 		_announce.text = t
 		_announce_time = 4.0)

@@ -8,6 +8,7 @@ extends Node3D
 const Menu := preload("res://scripts/ui/menu.gd")
 const SelfTest := preload("res://scripts/tests/selftest.gd")
 const NetTest := preload("res://scripts/tests/net_test.gd")
+const Shots := preload("res://scripts/tests/shots.gd")
 
 var args := {}
 var run: Run
@@ -32,6 +33,13 @@ func _ready() -> void:
 		t.map_id = String(args.get("map", Maps.DEFAULT))
 		t.seed_value = int(args.get("seed", 42))
 		add_child(t)
+	elif args.has("shots"):
+		var sh := Shots.new()
+		sh.name = "Shots"
+		sh.out_dir = String(args["shots"]) if args["shots"] is String else "user://shots"
+		sh.map_id = String(args.get("map", Maps.DEFAULT))
+		sh.seed_value = int(args.get("seed", 42))
+		add_child(sh)
 	elif args.has("nettest-host") or args.has("nettest-join"):
 		var n := NetTest.new()
 		n.name = "NetTest"
@@ -56,7 +64,7 @@ func _start_run(cfg: Dictionary) -> void:
 func _show_menu() -> void:
 	_clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if args.has("selftest") or args.has("maptest") or args.has("nettest-host") or args.has("nettest-join"):
+	if args.has("selftest") or args.has("maptest") or args.has("shots") or args.has("nettest-host") or args.has("nettest-join"):
 		return
 	menu = Menu.new()
 	menu.name = "Menu"

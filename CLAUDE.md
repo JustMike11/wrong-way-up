@@ -24,7 +24,11 @@ godot --headless -- --maptest           # builds every map with 5 seeds, checks 
 godot --headless -- --selftest          # scripted grip / slide / camp checks
 godot --headless -- --nettest-host      # network test: run this...
 godot --headless -- --nettest-join=127.0.0.1   # ...and this at the same time
+godot -- --shots=/tmp/shots                     # screenshot tour (needs a display; headless box:
+  # xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --resolution 1600x900 -- --shots=DIR)
 ```
+Send the user screenshots of visible progress as you build (`--shots`, add viewpoints to
+`scripts/tests/shots.gd` for new features).
 Run the tests after gameplay changes (net test too if it touches networking).
 They print PASS/FAIL and exit 0/1. Headless logs GodotSteam "library not found" errors on
 Linux (only Mac / Windows libraries are bundled); that's expected.

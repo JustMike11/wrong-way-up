@@ -1,5 +1,11 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — Screenshots + sky
+
+- `--shots=<dir>` (`scripts/tests/shots.gd`): solo run with two stand-in teammates, saves PNGs from fixed viewpoints (whole slide, bottom, a teammate hanging, first person hanging / climbing, a camp). Renders on a headless box with Xvfb + `--rendering-driver opengl3`.
+- Sky: a sea of cloud below the slide (unshaded plane), sky-coloured ground and distance haze, so the slide stands in the sky.
+- HUD: grab prompt moved to bottom centre, announcements top centre, team list top right.
+
 ## 2026-12-08 — 0.2: online + Steam (ported from Exhibit A)
 
 - **From Exhibit A:** `addons/godotsteam` 4.23.2 (Mac + Windows libraries), `scripts/net/snapshot_buffer.gd` (as is), `scripts/net/net.gd` (adapted: co-op roster with colours instead of teams, max 4, host sets map + seed, late joiners turned away), the desync checker pattern, the two-process net test pattern, and the Blender kit (`tools/blender/kit.py`, `textures.py`).

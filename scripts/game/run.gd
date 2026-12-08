@@ -274,12 +274,31 @@ func _build_environment() -> void:
 	sky_mat.sky_top_color = map.sky_top
 	sky_mat.sky_horizon_color = map.sky_horizon
 	sky.sky_material = sky_mat
+	sky_mat.ground_horizon_color = map.sky_horizon
+	sky_mat.ground_bottom_color = map.sky_horizon.lerp(Color.WHITE, 0.6)
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	# Distance haze in the sky colour, so the top of the slide fades into the clouds.
+	e.fog_enabled = true
+	e.fog_light_color = map.sky_horizon
+	e.fog_density = 0.0025
+	e.fog_sky_affect = 0.0
 	env.environment = e
 	add_child(env)
+	# A sea of cloud below the slide: the whole thing stands in the sky.
+	var clouds := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(6000, 6000)
+	clouds.mesh = plane
+	clouds.position = Vector3(0, -60, 200)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = map.sky_horizon.lerp(map.sky_top, 0.45)
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	clouds.material_override = cmat
+	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(clouds)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 150, 0)
 	sun.shadow_enabled = true
