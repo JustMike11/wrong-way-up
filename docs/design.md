@@ -96,7 +96,7 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
   zone picks pieces by weight: **straight** ramps (maybe ridged), banked **turns** (or a
   helter-skelter **spiral**), **steps** (sheer walls with a lip: jump-grab, boost or haul) and
   **splits** (a steep slippery chute beside a ridged lane with a step). U-shaped troughs,
-  **tube** zones with a roof, pillars into the clouds. Kit pieces are shared; maps reskin and
+  smooth swept curves, **tube** zones with a roof, platforms resting on cloud puffs. Kit pieces are shared; maps reskin and
   remix them, and can add their own.
 - Later: in-game slide editor and Steam Workshop for player-made slides.
 
@@ -160,8 +160,8 @@ armbands; cosmetics later. Each map has its own palette.
    invites), menu + lobby with map pick, SnapshotBuffer playback, host-authoritative run state,
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards, exhausted state
-6. ✅ Route rework (pulled forward): turns, spirals, steps, splits, troughs, tubes, pillars,
-   no self-intersection. Still to do: hazards per zone, half-pipes, waterfalls
+6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
+   tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes, waterfalls
 7. Hardcore mode, second real map (Frozen Flume)
 8. Art pass, audio, menus, stats screen, Steam page
 

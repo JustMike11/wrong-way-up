@@ -1,5 +1,13 @@
 # Wrong Way Up — dev log
 
+## 2026-12-08 — 0.4.1: smooth turns, clouds instead of pillars
+
+- **Smooth turns:** each turn is one swept mesh (24 samples) instead of 10 rotated boxes, so curves are smooth instead of stepped. The bank eases in and out (sin curve) so turns meet straight ramps without a seam. Tube turns get vertical sides and a roof. Curved sides have inner and outer faces plus a rim, and white panels get a little self-glow so shaded sides don't go murky.
+- **Collision on turns:** solid overlapping blocks per sample for the floor, barriers and tube roof. A thin triangle-mesh floor was tried first; blocks are the robust option for fast slides.
+- **Pillars removed** (the long thin sticks into the clouds looked like scaffolding). The pool, rest ledges, camps and summit now sit on clusters of cloud puffs. Puffs use their own random stream, so dressing never changes the layout.
+- **Platforms get invisible side barriers:** a fast slide coming off a turn onto a rest ledge was skating sideways off its edge.
+- **Tests:** long-slide and camp tests now reset the checkpoint first (sliding 30 m below a checkpoint counts as falling off, by design). All 10 layouts pass, maptest passes, net test 15/15.
+
 ## 2026-12-08 — 0.4: route rework
 
 - **SlideBuilder v2:** the course follows a heading that turns, built from pieces each zone picks by weight (`ZoneDef.pieces`):

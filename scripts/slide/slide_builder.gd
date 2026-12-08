@@ -7,7 +7,8 @@ extends Node3D
 ##   step      a sheer wall with a lip on top: jump and grab, boost, or get hauled up
 ##   split     two lanes side by side: a steep fast chute, or gentler ridged ramps with a step
 ## Rest ledges between pieces, a camp (checkpoint) at the end of each zone, the summit at
-## the top. Ramps are U-shaped troughs; `tube` zones get a roof. Pillars drop into the clouds.
+## the top. Ramps are U-shaped troughs; `tube` zones get a roof; turns are smooth swept
+## curves. Platforms sit on puffs of cloud.
 
 signal camp_reached(index: int, body: Player)
 signal summit_reached(body: Player)
@@ -17,11 +18,11 @@ const SIDE_HEIGHT := 1.5
 const SIDE_LEAN := 35.0          ## degrees the trough sides lean outwards
 const TUBE_HEIGHT := 2.8
 const BARRIER_HEIGHT := 3.0      ## invisible upright wall along each side of a ramp
+const TURN_SAMPLES := 24         ## smoothness of curves
 const LEDGE_LENGTH := 3.0
 const CAMP_LENGTH := 10.0
 const RIDGE_SPACING := 3.0
 const STEP_LANDING := 1.8        ## flat top of a step
-const PILLAR_FLOOR := -60.0      ## pillars stop in the clouds
 const MAX_HEADING := deg_to_rad(110.0)  ## turns steer back once the route swings this far
 
 var map: MapDef
@@ -41,7 +42,7 @@ var _p := Vector3.ZERO             ## where the course has got to (top surface)
 var _yaw := 0.0                    ## heading as a yaw angle (0 = +Z)
 var _materials := {}
 var _piece_index := 0
-var _pillars: Array = []           ## [top, below]: placed at the end, once we know what's underneath
+var _vis := RandomNumberGenerator.new()  ## looks-only randomness, so dressing never changes the layout
 
 
 func build(p_map: MapDef, seed_value: int) -> void:
@@ -55,10 +56,11 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	splits.clear()
 	_p = Vector3.ZERO
 	_yaw = 0.0
-	_pillars.clear()
+	_vis.seed = seed_value * 7919 + 13
 
 	# Splash pool at the bottom: a big flat landing.
 	_flat(_p + Vector3(0, 0, -7), Vector3(16, 1, 14), "pool", "pool")
+	_puff(_p + Vector3(0, -1, -7), Vector3(18, 1, 16))
 	spawn = _p + Vector3(0, 1.2, -8)
 
 	for zi in map.zones.size():
@@ -81,13 +83,14 @@ func build(p_map: MapDef, seed_value: int) -> void:
 			var last := pi == zone.segments - 1
 			if not last and (pi + 1) % zone.rest_every == 0:
 				_flat(_p + _fwd() * LEDGE_LENGTH / 2, Vector3(zone.width, 1, LEDGE_LENGTH), "dry", "ledge")
+				_puff(_p + _fwd() * LEDGE_LENGTH / 2 + Vector3.DOWN * 0.8, Vector3(zone.width, 1, LEDGE_LENGTH + 1))
 				_p += _fwd() * LEDGE_LENGTH
 		# Camp at the end of each zone. The final zone ends at the summit instead.
 		if zi < map.zones.size() - 1:
 			var size := Vector3(zone.width + 4, 1, CAMP_LENGTH)
 			var centre := _p + _fwd() * CAMP_LENGTH / 2
 			_flat(centre, size, "dry", "camp")
-			_pillar(centre, 0.6)
+			_puff(centre, size)
 			var respawn := centre + Vector3(0, 1.2, 0)
 			camps.append({"zone": zi, "respawn": respawn, "heading": _fwd()})
 			_trigger(centre, size, func(body: Player): camp_reached.emit(zi, body))
@@ -95,10 +98,9 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	var top_size := Vector3(14, 1, 12)
 	var top_centre := _p + _fwd() * 6
 	_flat(top_centre, top_size, "dry", "summit")
-	_pillar(top_centre, 0.8)
+	_puff(top_centre, top_size)
 	_trigger(top_centre, top_size, func(body: Player): summit_reached.emit(body))
 	summit = top_centre + Vector3(0, 1.2, 0)
-	_place_pillars()
 
 
 func height() -> float:
@@ -162,17 +164,135 @@ func _turn(zi: int, zone: ZoneDef, dir: float) -> void:
 	if not zone.spiral and absf(_yaw + total) > MAX_HEADING:
 		total = -total
 	var arc := rng.randf_range(14.0, 22.0)
-	var parts := 10
 	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, lerpf(zone.slope_deg.x, zone.slope_deg.y, 0.5)))
 	var surface := _pick(zone.surfaces)
+	# Sample the curve finely; the bank eases in and out so it meets straight ramps cleanly.
+	var steps := TURN_SAMPLES
+	var ds := arc / steps
+	var bank := -signf(total) * deg_to_rad(zone.bank_deg)
+	var frames: Array = []
+	var pos := _p
+	var yaw0 := _yaw
+	for i in steps + 1:
+		var u := float(i) / steps
+		var yaw := yaw0 + total * u
+		var h := Vector3(sin(yaw), 0, cos(yaw))
+		var f := (h * cos(angle) + Vector3.UP * sin(angle)).normalized()
+		var r := Vector3.UP.cross(h).normalized().rotated(f, bank * sin(PI * u))
+		frames.append({"c": pos, "f": f, "r": r, "n": f.cross(r).normalized()})
+		if i < steps:
+			var hm := Vector3(sin(yaw + total / steps / 2.0), 0, cos(yaw + total / steps / 2.0))
+			pos += hm * ds * cos(angle) + Vector3.UP * ds * sin(angle)
+	_sweep(frames, zone.width, surface, zone.tube)
 	var seg: Dictionary
-	for i in parts:
-		_yaw += total / parts / 2.0
-		seg = _ramp(zi, zone, _p, _fwd(), arc / parts, angle, zone.width, surface, false,
-			-signf(total) * deg_to_rad(zone.bank_deg), absf(total / parts) * zone.width * 0.5 + 0.15, "turn")
-		_yaw += total / parts / 2.0
-		_p = seg.b
+	for i in steps:
+		seg = {
+			"zone": zi, "index": _piece_index, "a": frames[i].c, "b": frames[i + 1].c,
+			"normal": frames[i].n, "right": frames[i].r, "surface": surface, "slope_deg": rad_to_deg(angle),
+			"ridges": false, "grabs": [] as Array[GrabLine], "width": zone.width, "kind": "turn",
+		}
+		segments.append(seg)
+	_p = pos
+	_yaw = yaw0 + total
 	_end_lip(zi, zone, seg)
+
+
+## One smooth trough (or tube) swept along `frames` ({c, f, r, n}: centre of the floor,
+## forwards, right, up). Drawn as one smooth mesh. Collision is solid overlapping blocks, one
+## per sample, for the floor, the invisible upright barriers and a tube's roof: a thin
+## triangle-mesh floor let fast slides (ice, 18 m/s) tunnel through.
+func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
+	var hw := width / 2
+	var lean := 0.0 if tube else deg_to_rad(SIDE_LEAN)
+	var side_h := TUBE_HEIGHT if tube else SIDE_HEIGHT
+	var floor_st := SurfaceTool.new()
+	floor_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side_st := SurfaceTool.new()
+	side_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var roof_st := SurfaceTool.new()
+	roof_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	body.set_meta("surface", surface)
+	body.set_meta("piece", surface)
+	var walls := StaticBody3D.new()
+	walls.set_meta("surface", "dry")
+	walls.set_meta("piece", "barrier")
+	var t := RAMP_THICKNESS
+	for i in frames.size() - 1:
+		var A: Dictionary = frames[i]
+		var B: Dictionary = frames[i + 1]
+		var an: Vector3 = A.n
+		var bn: Vector3 = B.n
+		var ar: Vector3 = A.r
+		var br: Vector3 = B.r
+		var ac: Vector3 = A.c
+		var bc: Vector3 = B.c
+		# Collision blocks for this step, lined up with the average frame and lengthened so
+		# the outside of the curve overlaps the next block.
+		var f := (bc - ac).normalized()
+		var r := (ar + br).normalized()
+		var n := f.cross(r).normalized()
+		r = n.cross(f).normalized()
+		var bas := Basis(r, n, f)
+		var turn := ar.angle_to(br)
+		var length := ac.distance_to(bc) + hw * turn + 0.2
+		var mid := (ac + bc) / 2
+		body.add_child(_block(Transform3D(bas, mid - n * t / 2), Vector3(width + 0.1, t, length)))
+		for side: float in [-1.0, 1.0]:
+			walls.add_child(_block(Transform3D(bas, mid + r * side * (hw + 0.4) + n * (BARRIER_HEIGHT / 2 - 0.3)),
+				Vector3(0.4, BARRIER_HEIGHT, length)))
+		if tube:
+			walls.add_child(_block(Transform3D(bas, mid + n * (side_h + 0.15)), Vector3(width + 0.6, 0.3, length)))
+		# Floor (top) and its underside.
+		_strip(floor_st, ac - ar * hw, ac + ar * hw, bc - br * hw, bc + br * hw, an, bn)
+		_strip(side_st, ac - ar * hw - an * t, ac + ar * hw - an * t, bc - br * hw - bn * t, bc + br * hw - bn * t, -an, -bn)
+		for side: float in [-1.0, 1.0]:
+			var ea := ac + ar * hw * side
+			var eb := bc + br * hw * side
+			var ta := ea + ar * side * side_h * sin(lean) + an * side_h * cos(lean)
+			var tb := eb + br * side * side_h * sin(lean) + bn * side_h * cos(lean)
+			_strip(side_st, ea, ta, eb, tb, -ar * side, -br * side)          # the side, inner face
+			# Outer face, a panel's thickness out, lit from outside; and the rim along the top.
+			var oa := ar * side * 0.2
+			var ob := br * side * 0.2
+			_strip(side_st, ea + oa - an * t, ta + oa, eb + ob - bn * t, tb + ob, ar * side, br * side)
+			_strip(side_st, ta, ta + oa, tb, tb + ob, an, bn)
+			_strip(side_st, ea - an * t, ea, eb - bn * t, eb, ar * side, br * side)   # floor edge
+		if tube:
+			var ra := ac + an * side_h
+			var rb := bc + bn * side_h
+			_strip(roof_st, ra - ar * hw, ra + ar * hw, rb - br * hw, rb + br * hw, -an, -bn)
+	var mesh := ArrayMesh.new()
+	floor_st.commit(mesh)
+	mesh.surface_set_material(0, _material(surface))
+	side_st.commit(mesh)
+	mesh.surface_set_material(1, _material("wall"))
+	if tube:
+		roof_st.commit(mesh)
+		mesh.surface_set_material(2, _material("tube"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	add_child(body)
+	add_child(walls)
+
+
+## Two triangles joining edge (a0, a1) at one frame to edge (b0, b1) at the next.
+func _strip(st: SurfaceTool, a0: Vector3, a1: Vector3, b0: Vector3, b1: Vector3, na: Vector3, nb: Vector3,
+		faces: PackedVector3Array = PackedVector3Array()) -> void:
+	for v in [[a0, na], [a1, na], [b1, nb], [a0, na], [b1, nb], [b0, nb]]:
+		st.set_normal(v[1])
+		st.add_vertex(v[0])
+	faces.append_array([a0, a1, b1, a0, b1, b0])
+
+
+func _block(xform: Transform3D, size: Vector3) -> CollisionShape3D:
+	var box := BoxShape3D.new()
+	box.size = size
+	var col := CollisionShape3D.new()
+	col.shape = box
+	col.transform = xform
+	return col
 
 
 ## A sheer wall: a short run-up, then a face of `height` with a lip to grab on top.
@@ -193,7 +313,6 @@ func _build_step(zi: int, zone: ZoneDef, at: Vector3, fwd: Vector3, width: float
 			Vector3(0.3, size.y + 0.8, STEP_LANDING), "dry", "wall")
 	var lip := _grab_line(at + Vector3.UP * h, Vector3.DOWN, basis.x, width - 0.3, "lip", fwd)
 	steps.append({"zone": zi, "lip": lip, "height": h})
-	_pillar(at + fwd * STEP_LANDING / 2, h + 0.5)
 
 
 ## Two lanes from a wide fork ledge to a wide merge ledge: a steep chute (fast, slippery,
@@ -274,8 +393,6 @@ func _ramp(zi: int, zone: ZoneDef, a: Vector3, fwd: Vector3, length: float, angl
 			_box(Transform3D(basis, pos), Vector3(width - 0.2, 0.2, 0.3), "dry", "ridge", false)
 			grabs.append(_grab_line(pos + basis.y * 0.1, -f, basis.x, width - 0.2, "ridge"))
 			t += RIDGE_SPACING
-	if segments.size() % 2 == 0:
-		_pillar(a, RAMP_THICKNESS)
 	var seg := {
 		"zone": zi, "index": _piece_index, "a": a, "b": b, "normal": basis.y, "right": basis.x,
 		"surface": surface, "slope_deg": rad_to_deg(angle), "ridges": ridged, "grabs": grabs, "width": width,
@@ -309,52 +426,35 @@ func _grab_line(at: Vector3, downhill: Vector3, axis: Vector3, width: float, kin
 	return line
 
 
-## A flat platform with its top at centre.y, lined up with the current heading.
+## A flat platform with its top at centre.y, lined up with the current heading, with
+## invisible barriers along both sides (a slide coming off a turn mustn't skate off the edge).
 func _flat(centre: Vector3, size: Vector3, surface: String, colour_key: String) -> void:
-	_box(Transform3D(_flat_basis(_fwd()), centre - Vector3(0, size.y / 2, 0)), size, surface, colour_key)
+	var basis := _flat_basis(_fwd())
+	_box(Transform3D(basis, centre - Vector3(0, size.y / 2, 0)), size, surface, colour_key)
+	for side: float in [-1.0, 1.0]:
+		_barrier(Transform3D(basis, centre + basis.x * side * (size.x / 2 + 0.2) + Vector3.UP * (BARRIER_HEIGHT / 2 - 0.3)),
+			Vector3(0.4, BARRIER_HEIGHT, size.z))
 
 
-## Ask for a support pillar under `top` (placed by _place_pillars at the end).
-func _pillar(top: Vector3, below: float) -> void:
-	_pillars.append([top, below])
-
-
-## Pillars from just under each requested point down into the clouds (looks only), unless
-## another part of the route runs underneath: a pillar must never go through the slide.
-func _place_pillars() -> void:
-	for item in _pillars:
-		var top: Vector3 = item[0]
-		var blocked := false
-		for seg in segments:
-			var a: Vector3 = seg.a
-			var b: Vector3 = seg.b
-			if minf(a.y, b.y) > top.y - 3.0:
-				continue
-			var a2 := Vector2(a.x, a.z)
-			var ab := Vector2(b.x, b.z) - a2
-			var p2 := Vector2(top.x, top.z)
-			var t := clampf((p2 - a2).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
-			if p2.distance_to(a2 + ab * t) < float(seg.width) / 2.0 + 1.5:
-				blocked = true
-				break
-		if not blocked:
-			_add_pillar(top, float(item[1]))
-
-
-func _add_pillar(top: Vector3, below: float) -> void:
-	var height := top.y - below - PILLAR_FLOOR
-	if height < 2.0:
-		return
-	var mesh := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.35
-	cyl.bottom_radius = 0.5
-	cyl.height = height
-	cyl.radial_segments = 12
-	mesh.mesh = cyl
-	mesh.position = Vector3(top.x, PILLAR_FLOOR + height / 2, top.z)
-	mesh.material_override = _material("pillar")
-	add_child(mesh)
+## A cluster of cloud puffs under a platform, so it looks like it rests on a cloud (looks only).
+func _puff(centre: Vector3, size: Vector3) -> void:
+	var basis := _flat_basis(_fwd())
+	var count := 4 + int(size.x * size.z / 30.0)
+	for i in mini(count, 12):
+		var mesh := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		var radius := _vis.randf_range(1.6, 3.2) * clampf(size.x / 10.0, 0.7, 1.4)
+		sphere.radius = radius
+		sphere.height = radius * 1.5
+		sphere.radial_segments = 16
+		sphere.rings = 8
+		mesh.mesh = sphere
+		var off := Vector3(_vis.randf_range(-0.5, 0.5) * size.x, -radius * 0.55 - _vis.randf_range(0.4, 1.4),
+			_vis.randf_range(-0.5, 0.5) * size.z)
+		mesh.position = centre + basis * off
+		mesh.material_override = _material("cloud")
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mesh)
 
 
 func _fwd() -> Vector3:
@@ -435,5 +535,15 @@ func _material(key: String) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = map.colour(key)
 		m.roughness = 0.15 if key in ["wet", "ice", "slime", "pool"] else 0.7
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED   # swept curves are drawn from both sides
+		if key in ["wall", "tube"]:
+			# Glossy white plastic: a little self-glow so curved sides never go murky in shade.
+			m.emission_enabled = true
+			m.emission = m.albedo_color * 0.35
+		if key == "cloud":
+			m.roughness = 1.0
+			m.albedo_color = Color(1, 1, 1)
+			m.rim_enabled = true
+			m.rim = 0.6
 		_materials[key] = m
 	return _materials[key]

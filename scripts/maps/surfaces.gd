@@ -35,5 +35,5 @@ const DEFAULT_COLOURS := {
 	"summit": Color(1.0, 0.35, 0.45),
 	"step": Color(1.0, 0.5, 0.35),
 	"tube": Color(0.95, 0.55, 0.85),
-	"pillar": Color(0.85, 0.87, 0.92),
+	"cloud": Color(1, 1, 1),
 }

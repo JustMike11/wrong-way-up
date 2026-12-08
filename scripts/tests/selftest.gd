@@ -129,12 +129,17 @@ func _selftest() -> void:
 	results["slide comes to rest"] = player.velocity.length() < 1.0
 	results["never below the pool"] = player.global_position.y > slide.spawn.y - 2.0
 
-	# 3b. A long out-of-grip slide from the top of zone 2 (turns, steps, splits on the way)
-	# never leaves the course: no "fell off" respawn.
+	# 3b. A long out-of-grip slide from high in zone 1 (turns, steps, splits on the way)
+	# never leaves the course: no "fell off" respawn. Start well clear of camp 1, so no
+	# checkpoint is set (falling 30 m below a checkpoint counts as "fell off", by design).
 	var high := slide.segments[0]
+	var camp_y: float = slide.camps[0].respawn.y if slide.camps.size() > 0 else INF
 	for sg in slide.segments:
-		if sg.zone <= 1 and float(sg.b.y) > float(high.b.y) and not (sg.surface in ["pad"]):
+		if sg.zone == 0 and float(sg.b.y) > float(high.b.y) and float(sg.b.y) < camp_y - 4.0 \
+				and not (sg.surface in ["pad"]):
 			high = sg
+	run.team_camp = -1          # earlier slides may have stopped on camp 1
+	run.progress[1] = -1
 	_place(high, 0.8)
 	player.grip = 0.0
 	player.wetness = 1.0
@@ -143,7 +148,11 @@ func _selftest() -> void:
 	for i in 1500:
 		await get_tree().physics_frame
 		lowest = minf(lowest, player.global_position.y)
+		if player.tp_epoch != epoch:
+			break
 	results["long slide stays on the course"] = player.tp_epoch == epoch and lowest > slide.spawn.y - 3.0
+	run.team_camp = -1
+	run.progress[1] = -1
 
 	# 4. Resting on flat ground restores grip.
 	player.teleport(slide.spawn)
@@ -376,6 +385,20 @@ func _find_segment(surface: String) -> Dictionary:
 		if not (s.surface in ["pad", "slime"]) and length > best_len:
 			best = s
 			best_len = length
+	return best
+
+
+func _nearest(pos: Vector3) -> Dictionary:
+	var best := {}
+	var bd := INF
+	for sg in slide.segments:
+		var a: Vector3 = sg.a
+		var ab: Vector3 = Vector3(sg.b) - a
+		var t := clampf((pos - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var d := pos.distance_to(a + ab * t)
+		if d < bd:
+			bd = d
+			best = sg
 	return best
 
 
