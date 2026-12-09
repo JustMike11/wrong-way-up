@@ -21,14 +21,14 @@ static func make() -> MapDef:
 		ZoneDef.from({
 			"id": "foothills", "title": "Foothills",
 			"segments": 5, "slope_deg": Vector2(12, 20), "width": 10.0,
-			"surfaces": {"dry": 3, "ice": 2, "pad": 1}, "ridge_chance": 0.8,
+			"surfaces": {"wet": 3, "ice": 2, "pad": 1}, "ridge_chance": 0.8,
 			"pieces": {"straight": 3, "turn": 2, "step": 1, "wide": 1},
 			"features": {"bump": 2, "island": 2, "shelf": 1, "handles": 1},
 		}),
 		ZoneDef.from({
 			"id": "glacier", "title": "The Glacier",
 			"segments": 7, "slope_deg": Vector2(18, 28), "width": 8.0,
-			"surfaces": {"dry": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
+			"surfaces": {"wet": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
 			"pieces": {"straight": 2, "turn": 3, "split": 1, "wide": 1, "sweeper": 1}, "bank_deg": 16.0,
 			"features": {"island": 3, "net": 1, "shelf": 1, "handles": 1},
 			"hazards": PackedStringArray(["icicles"]),

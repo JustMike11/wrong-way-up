@@ -2,21 +2,19 @@ class_name Surfaces
 extends RefCounted
 ## Shared surface types. Every map mixes these; the player reads them from the floor.
 
-## How slippery: multiplies the downhill pull.
+## The slide itself is always wet and slippery. Surfaces differ in how slippery:
+##   wet    the slide: keep pushing uphill or slide
+##   ice    faster creep and slides
+##   slime  nothing to hold: you can only slide (or grab something)
+##   pad    grip mat: solid footing, recover grip
+##   dry    solid ground off the slide (ledges, camps, steps, walls)
+## SLIP multiplies the downhill creep and pull.
 const SLIP := {
-	"dry": 0.15,
+	"dry": 0.0,
 	"pad": 0.0,
 	"wet": 1.0,
-	"ice": 1.6,
-	"slime": 2.5,
-}
-## Wetness gained (or lost, if negative) per second standing on it.
-const WET_RATE := {
-	"dry": -0.06,
-	"pad": -0.12,
-	"wet": 0.15,
-	"ice": 0.0,
-	"slime": 0.25,
+	"ice": 1.4,
+	"slime": 2.0,
 }
 ## Surfaces you can't hold on at all, whatever your grip.
 const NO_HOLD := ["slime"]

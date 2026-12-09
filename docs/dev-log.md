@@ -138,3 +138,18 @@
 - Net test fix: the new pieces changed seed 4242's layout so camp 1 sits on top of a step; the
   client reached the lip with no grip left from the earlier climb and dropped before the haul.
   The test now gives it fresh grip and puts the hauler at the edge. Net test PASS (x2).
+
+## 2026-12-09 — 0.8 Always slippery; wet/dry gone; bigger UI
+- Playtest feedback: too easy, unclear wet/dry, menu tiny.
+- Movement: you never stand still on the slide. Keep pushing uphill to keep your footing
+  (walking ≈ holds your ground at 20°, loses it steeper or on ice); stop for 0.35 s, run out of
+  grip, hold Slide or hit slime and you slide. No digging in: only grabbing (E), a safe spot
+  (grip mat / bump / shelf / ledge / camp) or a teammate stops a slide. Shift scramble = full
+  speed uphill for ~4–5 s of grip. Brace digs you in (costs grip). You can jump mid-slide.
+- Wetness removed (meter, WET_RATE, max-grip penalty). Surfaces are now how slippery:
+  wet 1.0 / ice 1.4 / slime 2.0 (no hold); pad = footing; dry = solid ground off the slide
+  (ledges, steps, walls). Maps' "dry" ramps became wet; split lanes are wet and ridged.
+- UI: stretch mode canvas_items/expand, window opens maximised (not for tests / shots), menu
+  and pause panel at font size 26, bigger title.
+- Selftest: stand still = slide, scramble climbs burning grip, no digging in (replaces brake).
+  All tests PASS.

@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Debug-style HUD: map, zone, height, grip and wetness, state, grab prompt, the team,
+## Debug-style HUD: map, zone, height, grip, state, grab prompt, the team,
 ## announcements, and a pause panel (Esc).
 
 const CONTROLS := "Click to look · WASD move · Shift scramble · Space jump / pull up\nHold E / right mouse grab (ridges, lips, teammates) · Q brace · F dive · C slide down · Esc menu"
@@ -53,6 +53,9 @@ func _make_label(size: int) -> Label:
 
 func _build_pause() -> void:
 	_pause = PanelContainer.new()
+	var t := Theme.new()
+	t.default_font_size = 26
+	_pause.theme = t
 	_pause.set_anchors_preset(Control.PRESET_CENTER)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -83,11 +86,10 @@ func _process(delta: float) -> void:
 	var p := run.local
 	if not p:
 		return
-	_label.text = "%s  ·  %s  ·  %s\nHeight %d m / %d m\nGrip    %s %d\nWet     %s %d%%\n%s  %s\n\n%s" % [
+	_label.text = "%s  ·  %s  ·  %s\nHeight %d m / %d m\nGrip    %s %d\n%s  %s\n\n%s" % [
 		run.map.title, run.zone_title(), run.time_text(),
 		int(p.global_position.y - run.slide.spawn.y), int(run.slide.height()),
 		_bar(p.grip / Player.MAX_GRIP), int(p.grip),
-		_bar(p.wetness), int(p.wetness * 100),
 		p.surface.to_upper(), p.state_name(), CONTROLS,
 	]
 	_prompt.text = _prompt_text(p)

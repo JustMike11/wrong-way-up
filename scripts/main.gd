@@ -18,6 +18,7 @@ var menu: CanvasLayer
 func _ready() -> void:
 	_parse_args()
 	_setup_input()
+	_fit_window()
 	Net.run_starting.connect(_start_run)
 	Net.back_to_lobby.connect(_show_menu)
 	Net.session_ended.connect(func(reason: String):
@@ -82,6 +83,15 @@ func _clear() -> void:
 
 
 # --- setup ---------------------------------------------------------------
+
+## Open maximised when playing, so the UI (which scales with the window) is a sensible size,
+## including on high-DPI screens where a 1600x900-pixel window is tiny. Tests and the
+## screenshot tour keep the fixed size.
+func _fit_window() -> void:
+	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest"):
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+
 
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():

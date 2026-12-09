@@ -115,11 +115,30 @@ func _selftest() -> void:
 	await _frames(120)
 	results["climbing drains grip"] = player.grip < 95.0
 
+	# 1b. Always slippery: stand still on the slide and your feet go.
+	_place(seg, 0.6)
+	player.input_dir = Vector2.ZERO
+	var still_y := player.global_position.y
+	await _frames(60)
+	results["stand still on the slide = you slide"] = player.sliding and player.global_position.y < still_y - 0.3
+
+	# 1c. Scramble (Shift) gets you up the slope in a burst that burns grip.
+	_place(seg, 0.3)
+	player.input_dir = Vector2(0, 1)
+	player.scramble_held = true
+	var up_slope: Vector3 = (seg.b - seg.a).normalized()
+	var at0 := player.global_position
+	await _frames(60)
+	var gained := (player.global_position - at0).dot(up_slope)
+	print("  scramble: %.1f m up in 1 s, grip %d" % [gained, int(player.grip)])
+	results["scramble climbs, burning grip"] = gained > 1.5 and player.grip < 85.0 and not player.sliding
+	player.scramble_held = false
+	player.input_dir = Vector2.ZERO
+
 	# 2. With no grip on a wet slope you slide down.
 	_place(seg, 0.8)
 	player.input_dir = Vector2.ZERO
 	player.grip = 0.0
-	player.wetness = 1.0
 	var y0 := player.global_position.y
 	await _frames(240)
 	results["no grip = slide down"] = player.global_position.y < y0 - 2.0
@@ -142,7 +161,6 @@ func _selftest() -> void:
 	run.progress[1] = -1
 	_place(high, 0.8)
 	player.grip = 0.0
-	player.wetness = 1.0
 	var epoch := player.tp_epoch
 	var lowest := player.global_position.y
 	for i in 1500:
@@ -244,15 +262,14 @@ func _selftest() -> void:
 	await _frames(40)
 	results["dive goes up the slope"] = (player.global_position - a0).dot(up_dir) > s0 + 1.5
 
-	# 13. Slide on purpose, then let go of Slide with grip: you dig in and stop (not on ice).
-	var grippy := _find_segment("dry") if seg.surface == "ice" else seg
-	_place(grippy, 0.9)
+	# 13. Slide on purpose, then let go: no digging in, you keep sliding (grab something to stop).
+	_place(seg, 0.9)
 	player.slide_held = true
-	await _frames(45)
+	await _frames(30)
 	var fast := player.velocity.length()
 	player.slide_held = false
-	await _frames(240)
-	results["slide on purpose then brake"] = fast > 1.0 and not player.sliding and player.velocity.length() < 1.0
+	await _frames(20)
+	results["no digging in: a slide keeps going"] = fast > 1.0 and player.sliding and player.velocity.length() > 1.0
 
 	await _coop_tests(results, seg)
 
@@ -420,7 +437,6 @@ func _feature_tests(results: Dictionary) -> void:
 		var fi: Dictionary = found.island
 		_place_at(Vector3(fi.pos) + Vector3(fi.seg.normal) * 0.4)
 		player.grip = 50.0
-		player.wetness = 0.5
 		var start := player.global_position
 		await _frames(90)
 		results["grip island: no drain, no slip"] = player.grip >= 50.0 and player.global_position.distance_to(start) < 0.6
@@ -431,7 +447,6 @@ func _feature_tests(results: Dictionary) -> void:
 		var f := (Vector3(fb.seg.b) - Vector3(fb.seg.a)).normalized()
 		_place_at(Vector3(fb.pos) + f * 3.5 + Vector3(fb.seg.normal) * 0.4)
 		player.grip = 0.0
-		player.wetness = 1.0
 		await _frames(150)
 		var above := (player.global_position - Vector3(fb.pos)).dot(f)
 		print("  bump: %.2f m above it, speed %.2f, surface %s, slope %.0f" % [above, player.velocity.length(), fb.seg.surface, fb.seg.slope_deg])
@@ -479,7 +494,6 @@ func _reset(p: Player, pos: Vector3) -> void:
 	p.teleport(pos)
 	p.reset_intent()
 	p.grip = Player.MAX_GRIP
-	p.wetness = 0.0
 	_face_uphill(p)
 
 
@@ -535,7 +549,6 @@ func _place_at(pos: Vector3) -> void:
 	player.teleport(pos)
 	player.reset_intent()
 	player.grip = Player.MAX_GRIP
-	player.wetness = 0.0
 	_face_uphill(player)
 
 

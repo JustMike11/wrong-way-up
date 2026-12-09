@@ -451,10 +451,10 @@ func _split(zi: int, zone: ZoneDef) -> void:
 	var ramp_run := (dist - STEP_LANDING) / 2.0
 	var easy_angle := atan2(ramp_rise, ramp_run)
 	var a2 := start - right * offset * chute_side
-	var r1 := _ramp(zi, zone, a2, fwd, Vector2(ramp_run, ramp_rise).length(), easy_angle, lane_w, "dry", true, 0.0, 0.0, "lane")
+	var r1 := _ramp(zi, zone, a2, fwd, Vector2(ramp_run, ramp_rise).length(), easy_angle, lane_w, "wet", true, 0.0, 0.0, "lane")
 	_build_step(zi, zone, r1.b, fwd, lane_w, step_h)
 	var r2_start: Vector3 = r1.b + Vector3.UP * step_h + fwd * STEP_LANDING
-	var r2 := _ramp(zi, zone, r2_start, fwd, Vector2(ramp_run, ramp_rise).length(), easy_angle, lane_w, "dry", true, 0.0, 0.0, "lane")
+	var r2 := _ramp(zi, zone, r2_start, fwd, Vector2(ramp_run, ramp_rise).length(), easy_angle, lane_w, "wet", true, 0.0, 0.0, "lane")
 	# Merge ledge, with lips on both lanes.
 	var top: Vector3 = start + fwd * dist + Vector3.UP * rise
 	_flat(top + fwd * 1.5, Vector3(span + 1.0, 1, 3.0), "dry", "ledge")

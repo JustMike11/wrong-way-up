@@ -1,7 +1,10 @@
 class_name Player
 extends CharacterBody3D
-## A climber. Grip is stamina; wetness lowers max grip.
-## On a slope you hold on while you have grip; at zero grip (or on slime) you slide.
+## A climber. Grip is stamina for hanging on and scrambling.
+## The slide is slippery everywhere: you never stand still on it. Keep pushing uphill to keep
+## your footing (walking just about holds your ground; Shift scrambles up in bursts that burn
+## grip). Stop pushing, run out of grip, or step on slime and you slide, and only something to
+## grab (E), a safe spot (grip mat, bump, shelf, ledge) or a teammate will stop you.
 ## Grab (hold) catches ridges and ledge lips: hang, shimmy, pull up, or catch yourself mid-slide.
 ## Co-op: grab a teammate (chains), climb over them, brace (Q) so they can jump off you,
 ## haul a hanging teammate up onto a ledge, or catch a teammate sliding past.
@@ -17,18 +20,21 @@ extends CharacterBody3D
 
 # --- Movement
 const WALK_SPEED := 4.5
-const SCRAMBLE_MULT := 1.6           ## Shift: faster uphill, burns grip
+const SCRAMBLE_MULT := 1.0           ## Shift: full speed uphill (of WALK_SPEED), burns grip fast
 const JUMP_VELOCITY := 4.8
 const STEEP_DEG := 8.0               ## below this counts as flat (ledge, camp)
 const MAX_SLIDE_SPEED := 18.0
+const FOOT_MULT := 0.42               ## walking uphill on the slide: a fraction of WALK_SPEED...
+const CREEP_SPEED := 1.7              ## ...against this downhill creep (m/s at 20°, wet): about even
+const FOOTING_TIME := 0.35            ## stop pushing uphill this long and your feet go
+const SLIDE_STEER := 2.5              ## m/s² sideways while sliding
 const FLAT_SLIDE_DECEL := 25.0       ## how fast a slide stops on flat ground
 const BRAKE_DECEL := 9.0             ## digging in while sliding (needs grip)
 const BRAKE_DRAIN := 22.0
 # --- Grip
 const MAX_GRIP := 100.0
-const GRIP_DRAIN := 6.0              ## per second on a 30° slope, dry, standing still
-const GRIP_CLIMB_MULT := 1.8         ## extra drain while moving uphill
-const SCRAMBLE_DRAIN_MULT := 2.5
+const FOOT_DRAIN := 5.0              ## per second keeping your footing on a 20° slope
+const SCRAMBLE_DRAIN_MULT := 4.5     ## scrambling: about 4-5 s from a full bar
 const GRIP_REGEN_FLAT := 25.0
 const GRIP_REGEN_STUCK := 4.0        ## jammed against a ridge with no grip left
 const GRIP_RECOVER := 15.0           ## grip needed to stop sliding and hold again
@@ -70,7 +76,6 @@ const GROUP := "climbers"
 
 var gravity := 9.8
 var grip := MAX_GRIP
-var wetness := 0.0                   ## 0..1
 var surface := "dry"
 var slope_deg := 0.0
 var sliding := false
@@ -118,6 +123,7 @@ var _catch_cooldown := 0.0
 var _air_time := 0.0                 ## just jumped: airborne, even if still touching the slope
 var _held := false                   ## caught by a teammate: they hold you, no need to hold grab
 var _knock_timer := 0.0
+var _slip_timer := 0.0               ## how long you've not been pushing uphill
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
 var bounces := 0
 var _body: Node3D
@@ -183,7 +189,7 @@ func _make_body() -> void:
 
 
 func max_grip() -> float:
-	return MAX_GRIP * (1.0 - 0.5 * wetness)
+	return MAX_GRIP
 
 
 ## Where this climber really is as far as this machine knows: its own position for the
@@ -333,7 +339,6 @@ func _physics_process(delta: float) -> void:
 	slope_deg = rad_to_deg(n.angle_to(Vector3.UP)) if on_floor else 0.0
 	if on_floor:
 		surface = _floor_surface()
-		wetness = clampf(wetness + Surfaces.WET_RATE.get(surface, 0.0) * delta, 0.0, 1.0)
 	if diving:
 		_dive_time += delta
 		if on_floor and _dive_time > 0.2:
@@ -362,7 +367,8 @@ func _physics_process(delta: float) -> void:
 
 	if dive_requested and on_floor and not sliding and grip >= DIVE_COST:
 		_dive(n if slope_deg > STEEP_DEG else Vector3.UP, flat_basis)
-	elif jump_requested and on_floor and not sliding and not bracing:
+	elif jump_requested and on_floor and not bracing and (not sliding or grip >= JUMP_GRIP_COST):
+		# You can jump mid-slide too: a leap for something to grab.
 		var base := _bracing_teammate()
 		_air_time = 0.15
 		if base:
@@ -396,44 +402,45 @@ func _physics_process(delta: float) -> void:
 
 func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 	var downhill := Vector3.DOWN.slide(n).normalized()
-	var slip: float = Surfaces.SLIP.get(surface, 1.0) * sin(deg_to_rad(slope_deg))
-	var can_hold := not (surface in Surfaces.NO_HOLD)
-	var climbing := wish.dot(downhill) < -0.1
-	var scrambling := scramble_held and climbing and not sliding
-
-	if surface != "pad":
-		var drain := GRIP_DRAIN * (1.0 + wetness) * (slope_deg / 30.0)
-		if climbing:
-			drain *= GRIP_CLIMB_MULT
-		if scrambling:
-			drain *= SCRAMBLE_DRAIN_MULT
-		grip = maxf(0.0, grip - drain * delta)
-	else:
-		grip = minf(max_grip(), grip + GRIP_REGEN_FLAT * 0.5 * delta)
-
-	if grip <= 0.0 or not can_hold or slide_held:
-		sliding = true
-	elif sliding and grip >= GRIP_RECOVER and velocity.length() < 1.0:
+	var steep := sin(deg_to_rad(slope_deg)) / sin(deg_to_rad(20.0))   # 1.0 at 20°
+	if surface == "pad":
+		# Grip mat (or a bump): solid footing, catch your breath.
+		grip = minf(max_grip(), grip + GRIP_REGEN_FLAT * 0.6 * delta)
 		sliding = false
+		_slip_timer = 0.0
+		velocity = wish
+		return
+	var slip: float = Surfaces.SLIP.get(surface, 1.0)
+	var can_hold := not (surface in Surfaces.NO_HOLD)
+	var push := wish.dot(-downhill) / WALK_SPEED        # how hard you're heading uphill
+	if bracing:
+		# Dug in so a teammate can jump off you: you hold, but it costs.
+		sliding = false
+		velocity = Vector3.ZERO
+		grip = maxf(0.0, grip - BRACE_DRAIN * 3.0 * delta)
+		return
+
+	if not sliding:
+		_slip_timer = _slip_timer + delta if push < 0.3 else 0.0
+		if grip <= 0.0 or not can_hold or slide_held or _slip_timer > FOOTING_TIME:
+			sliding = true
+	elif can_hold and not slide_held and grip >= GRIP_RECOVER and push > 0.3 and velocity.length() < 0.8:
+		sliding = false      # jammed against something: back on your feet
+		_slip_timer = 0.0
 
 	if sliding:
-		velocity += downhill * gravity * maxf(slip, 0.3) * delta
-		velocity += wish * 0.3 * delta    # a little steering
-		# Let go of Slide (or slid by accident) with grip left: dig in to stop.
-		if not slide_held and can_hold and grip >= GRIP_RECOVER:
-			velocity = velocity.move_toward(Vector3.ZERO, BRAKE_DECEL * delta)
-			grip = maxf(0.0, grip - BRAKE_DRAIN * delta)
+		velocity += downhill * gravity * maxf(slip * sin(deg_to_rad(slope_deg)), 0.25) * delta
+		velocity += (wish - downhill * wish.dot(downhill)).limit_length(1.0) * SLIDE_STEER * delta
 		if velocity.length() > MAX_SLIDE_SPEED:
 			velocity = velocity.normalized() * MAX_SLIDE_SPEED
-		# Jammed against a ridge: catch your breath slowly.
 		if velocity.length() < 0.5 and can_hold:
 			grip = minf(max_grip(), grip + GRIP_REGEN_STUCK * delta)
-	else:
-		# Holding on: you can move, but wet surfaces slow you and pull you down.
-		var move := wish * (1.0 - 0.4 * minf(slip, 1.0))
-		if scrambling:
-			move *= SCRAMBLE_MULT
-		velocity = move + downhill * slip * 1.5
+		return
+
+	# Keeping your footing: walk and you about hold your ground, scramble and you climb.
+	var scrambling := scramble_held and push > 0.3
+	velocity = wish * (SCRAMBLE_MULT if scrambling else FOOT_MULT) + downhill * CREEP_SPEED * slip * steep
+	grip = maxf(0.0, grip - FOOT_DRAIN * steep * (SCRAMBLE_DRAIN_MULT if scrambling else 1.0) * delta)
 
 
 func _on_flat(wish: Vector3, delta: float) -> void:
@@ -519,7 +526,7 @@ func _hang(delta: float) -> void:
 		# A teammate caught you and is holding you: catch your breath.
 		grip = minf(max_grip(), grip + GRIP_REGEN_STUCK * delta)
 	else:
-		grip = maxf(0.0, grip - HANG_DRAIN * (1.0 + 0.5 * wetness) * delta)
+		grip = maxf(0.0, grip - HANG_DRAIN * delta)
 	if hanging_player:
 		_hang_on_player()
 		return

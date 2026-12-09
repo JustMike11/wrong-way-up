@@ -21,24 +21,26 @@ different giant slide.
 
 ## Core loop
 1. Spawn at the bottom of the slide with your team.
-2. **Climb**: scramble up slippery surfaces while your grip drains.
+2. **Climb**: scramble up a slide that's always slippery, from hold to hold, while grip drains.
 3. **Cooperate**: chain, boost and haul each other through sections one player can't do.
-4. **Rest** on ledges to recover grip and dry off.
+4. **Rest** on safe spots (grip mats, bumps, shelves, ledges) to recover grip.
 5. **Reach a camp** together to lock in a checkpoint for the next zone.
 6. **Slip**: a fall sends you sliding back down, maybe a long way. Teammates can try to catch you.
 7. Everyone at the summit = run complete.
 
 ## Movement & grip
-- **Grip** is the stamina bar (like PEAK's stamina). Climbing, holding and hauling drain it.
-- **Wetness** lowers your max grip. Getting sprayed or sliding through water soaks you.
-  Dry spots, towels and rest ledges dry you out.
-- **Surfaces**: dry (normal), wet (fast drain), slime (can't hold, only slide), ice
-  (very slippery but doesn't soak you), grip pads (safe footing), ridges (footholds).
-  Surfaces are shared by all maps; each map mixes them differently.
-- **Moves**: walk / scramble, jump, dive, grab (hold a ridge, edge or player), let go,
-  slide on purpose (belly / back, steer by leaning) to get down quickly.
-- **Sliding back**: when you lose grip you slide with momentum. Grab something or someone
-  to stop. Hitting a teammate can knock them off too.
+- **Always slippery.** You never stand still on the slide. Keep pushing uphill to keep your
+  footing: walking about holds your ground (you lose it on steeper bits and ice). Stop pushing
+  and your feet go.
+- **Grip** is stamina for hanging on, keeping your footing and scrambling. It refills on safe
+  spots.
+- **Scramble** (Shift): full speed uphill in a burst (~4–5 s of grip).
+- **Sliding:** no digging in. Only grabbing something (E: ridges, handles, nets, ledge lips,
+  teammates), a safe spot (grip mat, bump, shelf, ledge, camp) or a teammate's catch stops
+  you. You can jump mid-slide to reach a hold.
+- **Surfaces** are how slippery the slide is: wet (the slide), ice (faster), slime (nothing to
+  hold: slide only), grip pads (footing). No wet / dry meter.
+- **Moves**: walk / scramble, jump, dive, grab, brace, let go, slide on purpose.
 - Physics-driven characters with a simple active ragdoll for wipeouts. Floppy is funny,
   but controls must stay readable.
 

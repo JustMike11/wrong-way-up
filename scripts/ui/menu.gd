@@ -24,15 +24,19 @@ func _ready() -> void:
 	add_child(bg)
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Bigger text and buttons everywhere in the menu.
+	var t := Theme.new()
+	t.default_font_size = 26
+	centre.theme = t
 	add_child(centre)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(520, 0)
+	box.custom_minimum_size = Vector2(640, 0)
 	box.add_theme_constant_override("separation", 12)
 	centre.add_child(box)
 
 	var title := Label.new()
 	title.text = "WRONG WAY UP"
-	title.add_theme_font_size_override("font_size", 64)
+	title.add_theme_font_size_override("font_size", 84)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var sub := Label.new()
@@ -53,7 +57,7 @@ func _ready() -> void:
 	map_row.add_child(_map)
 	_seed = LineEdit.new()
 	_seed.placeholder_text = "Seed (blank = daily)"
-	_seed.custom_minimum_size = Vector2(190, 0)
+	_seed.custom_minimum_size = Vector2(300, 0)
 	_seed.text_changed.connect(func(_t): _push_settings())
 	map_row.add_child(_seed)
 
