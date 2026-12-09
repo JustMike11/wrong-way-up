@@ -29,7 +29,7 @@ static func make() -> MapDef:
 			"id": "glacier", "title": "The Glacier",
 			"segments": 7, "slope_deg": Vector2(18, 28), "width": 8.0,
 			"surfaces": {"dry": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
-			"pieces": {"straight": 2, "turn": 3, "split": 1, "wide": 1}, "bank_deg": 16.0,
+			"pieces": {"straight": 2, "turn": 3, "split": 1, "wide": 1, "sweeper": 1}, "bank_deg": 16.0,
 			"features": {"island": 3, "net": 1, "shelf": 1, "handles": 1},
 			"hazards": PackedStringArray(["icicles"]),
 		}),

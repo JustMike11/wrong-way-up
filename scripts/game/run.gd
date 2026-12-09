@@ -110,6 +110,9 @@ func zone_title() -> String:
 func _physics_process(delta: float) -> void:
 	if not done:
 		elapsed += delta
+	# Hazards move by the run clock, which the host keeps in step: same swing on every machine.
+	slide.hazards.driven = true
+	slide.hazards.clock = elapsed
 	if local and local.global_position.y < spawn_point(local.owner_peer).y - FALL_LIMIT:
 		local.teleport(spawn_point(local.owner_peer))   # fell off the course
 	if is_host() and not _pending.is_empty():
@@ -239,7 +242,7 @@ func _name_of(peer: int) -> String:
 ## (they're owned by each player and always a little behind on other machines).
 func state_text() -> String:
 	var parts: Array[String] = ["map=%s" % map.id, "seed=%d" % seed_value, "segs=%d" % slide.segments.size(),
-		"team=%d" % team_camp, "done=%d" % int(done)]
+		"team=%d" % team_camp, "done=%d" % int(done), "haz=%s" % slide.hazards.signature()]
 	var ids := climbers.keys()
 	ids.sort()
 	for p in ids:

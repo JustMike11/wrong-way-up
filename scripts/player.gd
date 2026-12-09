@@ -60,6 +60,8 @@ const HAUL_RANGE := 3.0
 const HAUL_COST := 25.0
 const CATCH_PLAYER_RANGE := 2.0
 const CATCH_PLAYER_COOLDOWN := 0.6
+const BOUNCE_VELOCITY := 6.0         ## landing on something bouncy (big balls) throws you back up
+const KNOCK_COOLDOWN := 0.5          ## a hazard can't hit you again straight away
 
 const MOUSE_SENS := 0.0025
 const SEND_INTERVAL := 0.05          ## 20 state packets a second
@@ -115,6 +117,9 @@ var _dive_time := 0.0
 var _catch_cooldown := 0.0
 var _air_time := 0.0                 ## just jumped: airborne, even if still touching the slope
 var _held := false                   ## caught by a teammate: they hold you, no need to hold grab
+var _knock_timer := 0.0
+var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
+var bounces := 0
 var _body: Node3D
 
 
@@ -304,6 +309,7 @@ func _physics_process(delta: float) -> void:
 	_regrab_timer = maxf(0.0, _regrab_timer - delta)
 	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
 	_air_time = maxf(0.0, _air_time - delta)
+	_knock_timer = maxf(0.0, _knock_timer - delta)
 
 	# Teammates hanging on you drain your grip (less when you're standing on flat ground).
 	var load := load_count()
@@ -369,7 +375,9 @@ func _physics_process(delta: float) -> void:
 	dive_requested = false
 
 	grip = minf(grip, max_grip())
+	var falling := velocity.y
 	move_and_slide()
+	_bounce(falling)
 
 	if exhausted and grip >= GRIP_RECOVER:
 		exhausted = false
@@ -566,6 +574,38 @@ func _hang_on_player() -> void:
 		_let_go(true)
 	elif not grab_held and not _held:
 		_let_go(false)
+
+
+# --- Hazards -------------------------------------------------------------
+
+## Hit by a hazard (sweeper arm, punch, wrecking ball...): let go of whatever you hold and get
+## thrown. Only the climber's owner calls this; everyone else sees the result in its sync.
+func knock(impulse: Vector3) -> bool:
+	if _knock_timer > 0.0:
+		return false
+	_knock_timer = KNOCK_COOLDOWN
+	knocks += 1
+	if is_hanging():
+		_let_go(true)
+	velocity = impulse
+	sliding = true
+	diving = false
+	_air_time = 0.3
+	return true
+
+
+## Landing on something bouncy throws you back up, keeping your speed along the ground.
+func _bounce(falling: float) -> void:
+	if falling > -1.5:
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i).get_collider() as Node
+		if hit and hit.has_meta("bounce"):
+			velocity.y = float(hit.get_meta("bounce"))
+			_air_time = 0.15
+			sliding = false
+			bounces += 1
+			return
 
 
 func _let_go(slide: bool) -> void:

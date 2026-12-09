@@ -81,6 +81,9 @@ func _run_host() -> void:
 	check(int(_report.get("hash_checks", 0)) >= 3, "client ran desync checks (%d)" % _report.get("hash_checks", 0))
 	check(int(_report.get("desyncs", -1)) == 0, "no desyncs during the run (%d)" % _report.get("desyncs", -1))
 	check(float(_report.get("host_moved", 0.0)) > 3.0, "client sees the host's climber move (%.1f m)" % _report.get("host_moved", 0.0))
+	# Hazards move by the run clock: the client's must be in step with the host's.
+	var skew := absf(float(_report.get("clock", -100.0)) - r.elapsed)
+	check(skew < 0.25, "hazard clock in step with the host (%.3f s apart, %d hazards)" % [skew, int(_report.get("hazards", -1))])
 	var same := String(_report.get("state", "")) == r.state_text()
 	check(same, "host and client agree on the run state")
 	if not same:
@@ -209,6 +212,8 @@ func _rq_report() -> void:
 		rep.hash_checks = r.hash_checks
 		rep.desyncs = r.desyncs
 		rep.state = r.state_text()
+		rep.clock = r.elapsed
+		rep.hazards = r.slide.hazards.list.size()
 	_report_back.rpc_id(1, rep)
 
 

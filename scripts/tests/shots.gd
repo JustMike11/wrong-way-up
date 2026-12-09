@@ -237,6 +237,30 @@ func _tour() -> void:
 		await _shot("19_ramp_features")
 		_park_mates()
 
+	# 21. Big red balls: Sam mid-bounce, Alex in the pool.
+	for wo in slide.wipeouts:
+		if wo.kind == "balls":
+			var bf: Vector3 = wo.fwd
+			var bs: Vector3 = wo.start
+			var b1: Vector3 = wo.balls[1]
+			_put(mates[0], b1 + Vector3.UP * 2.2, atan2(-bf.x, -bf.z) + PI)
+			_put(mates[1], Vector3(b1.x, float(wo.pool_y) + 0.1, b1.z) - bf * 1.6 + bf.cross(Vector3.UP) * 1.5, PI)
+			_third(bs - bf * 5.0 + Vector3.UP * 4.5 + bf.cross(Vector3.UP) * 3.0, b1 + Vector3.UP * 0.5)
+			await _shot("21_big_balls")
+			_park_mates()
+			break
+
+	# 22. Sweeper arena from above and behind, Sam about to jump the arm.
+	for wo in slide.wipeouts:
+		if wo.kind == "sweeper":
+			var sc: Vector3 = wo.centre
+			var sf: Vector3 = wo.fwd
+			_put(mates[0], sc - sf * 3.5 + sf.cross(Vector3.UP) * 1.5, atan2(-sf.x, -sf.z) + PI)
+			_third(sc - sf * 12.0 + Vector3.UP * 7.0, sc)
+			await _shot("22_sweeper")
+			_park_mates()
+			break
+
 	# 20. Each zone's floor skin, first person on its longest plain ramp.
 	for zi in slide.map.zones.size():
 		var zs := {}

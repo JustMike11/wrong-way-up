@@ -101,12 +101,62 @@ def float_towel():
     return kit.finish("float_towel")
 
 
+def big_ball():
+    """Total Wipeout-style big red ball, radius 1 (the game scales it), glossy, with a white
+    seam ring round the middle and a valve."""
+    red = vinyl("big_ball", (0.88, 0.06, 0.05))
+    ellipsoid((0, 0, 1.0), (1.0, 1.0, 1.0), red, segments=48, rows=24)
+    kit.torus(1.0, 0.018, (0, 0, 1.0), vinyl("big_ball_seam", WHITE), segments=64)
+    ellipsoid((0.0, -0.35, 1.93), (0.06, 0.06, 0.04), vinyl("big_ball_valve", WHITE))
+    return kit.finish("big_ball")
+
+
+def ball_post():
+    """Post that holds a big ball up out of the water: 1 m tall (the game stretches it)."""
+    kit.lathe([(0, 0), (0.42, 0), (0.42, 0.06), (0.3, 0.1), (0.3, 1.0), (0, 1.0)], paint("ball_post", WHITE, 0.3), segments=24)
+    return kit.finish("ball_post")
+
+
+def sweeper_arm():
+    """Padded sweeper arm, 5.5 m long out from the hub (Godot +Z), foam in red and white bands
+    round a steel core, with a fat round end."""
+    length, r, bands = 5.5, 0.3, 7
+    for k in range(bands):
+        y0 = -length * k / bands
+        y1 = -length * (k + 1) / bands
+        mat = vinyl("sweep_" + ("red" if k % 2 == 0 else "white"), RED if k % 2 == 0 else WHITE)
+        band = kit.lathe([(0.0, 0.0), (r, 0.0), (r, length / bands), (0.0, length / bands)], mat, segments=24, smooth=30)
+        band.rotation_euler = (math.pi / 2, 0, 0)
+        band.location = (0, y0, 0)
+    ellipsoid((0, -length, 0), (r * 1.15, r * 1.15, r * 1.15), vinyl("sweep_end", RED))
+    kit.tube([(0, 0.2, 0), (0, -0.2, 0)], 0.12, kit.steel(), sides=12)
+    return kit.finish("sweeper_arm")
+
+
+def sweeper_hub():
+    """The sweeper's post: 2.4 m, striped, with a motor drum at knee height and a cap."""
+    white = paint("hub_white", WHITE, 0.3)
+    red = paint("hub_red", RED, 0.3)
+    kit.lathe([(0, 0), (0.9, 0), (0.9, 0.08), (0.6, 0.15), (0, 0.15)], white, segments=32)
+    for k in range(6):
+        z0 = 0.15 + 2.25 * k / 6
+        z1 = 0.15 + 2.25 * (k + 1) / 6
+        kit.lathe([(0, z0), (0.4, z0), (0.4, z1), (0, z1)], red if k % 2 else white, segments=24, smooth=30)
+    kit.lathe([(0, 0.3), (0.62, 0.3), (0.65, 0.55), (0.62, 0.8), (0, 0.8)], kit.material("MAT-hub_drum", YELLOW, roughness=0.35), segments=32)
+    ellipsoid((0, 0, 2.4), (0.45, 0.45, 0.2), red)
+    return kit.finish("sweeper_hub")
+
+
 BUILDERS = {
     "bump": bump,
     "grip_mat": grip_mat,
     "cargo_net": cargo_net,
     "noodle_handle": noodle_handle,
     "float_towel": float_towel,
+    "big_ball": big_ball,
+    "ball_post": ball_post,
+    "sweeper_arm": sweeper_arm,
+    "sweeper_hub": sweeper_hub,
 }
 
 if __name__ == "__main__":

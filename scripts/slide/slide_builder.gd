@@ -8,6 +8,9 @@ extends Node3D
 ##   split     two lanes side by side: a steep fast chute, or gentler ridged ramps with a step
 ##   wide      the slide flares out into an open section full of features: pick your route
 ##   pinch     it narrows to one steep gap the whole team has to get through
+##   balls     Total Wipeout's big red balls: bounce across three of them over a sunken splash
+##             pool to a high ledge. Fall in and you climb back out and try again
+##   sweeper   a raised arena over a splash moat with a spinning arm (Hazards): jump it
 ## Plain ramps get things on them too (bumps, grip islands, nets, handles, shelves: Features).
 ## Rest ledges between pieces, a camp (checkpoint) at the end of each zone, the summit at
 ## the top. Ramps are U-shaped troughs; `tube` zones get a roof; turns are smooth swept
@@ -49,6 +52,9 @@ var _vis := RandomNumberGenerator.new()  ## looks-only randomness, so dressing n
 ## Flat places for dressing: {kind (pool / ledge / camp / summit / fork / merge), centre, size, heading}
 var platforms: Array[Dictionary] = []
 var features: Features
+var hazards: Hazards
+## Wipeout pieces, for tests and screenshots: {kind, zone, centre, fwd, ...}
+var wipeouts: Array[Dictionary] = []
 var _skin := {}                    ## the current zone's floor skin (Floor)
 var _skin_key := ""
 
@@ -68,6 +74,10 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	_vis.seed = seed_value * 7919 + 13
 	_skin = {}
 	features = Features.new(self)
+	wipeouts.clear()
+	hazards = Hazards.new()
+	hazards.name = "Hazards"
+	add_child(hazards)
 
 	# Splash pool at the bottom: a big flat landing.
 	_flat(_p + Vector3(0, 0, -7), Vector3(16, 1, 14), "pool", "pool")
@@ -82,7 +92,7 @@ func build(p_map: MapDef, seed_value: int) -> void:
 		for pi in zone.segments:
 			_piece_index = pi
 			var kind := _pick(zone.pieces)
-			if pi == 0 and kind in ["step", "split"]:
+			if pi == 0 and kind in ["step", "split", "balls", "sweeper"]:
 				kind = "straight"   # start each zone gently
 			match kind:
 				"turn":
@@ -91,6 +101,10 @@ func build(p_map: MapDef, seed_value: int) -> void:
 					_step(zi, zone)
 				"split":
 					_split(zi, zone)
+				"balls":
+					_balls(zi, zone) if not zone.tube else _straight(zi, zone)
+				"sweeper":
+					_sweeper(zi, zone) if not zone.tube else _straight(zi, zone)
 				"wide", "pinch":
 					if zone.tube:
 						_straight(zi, zone)
@@ -450,6 +464,134 @@ func _split(zi: int, zone: ZoneDef) -> void:
 	_p = top + fwd * 3.0
 
 
+## Big red balls: a short landing, then a sunken splash pool with three giant bouncy balls
+## standing in it, then a high ledge. The near wall has a lip (climb back out after a dunking);
+## the far wall is too tall to reach from the water without a boost.
+func _balls(zi: int, zone: ZoneDef) -> void:
+	var fwd := _fwd()
+	var basis := _flat_basis(fwd)
+	var w := zone.width
+	var top := _p.y
+	var start := _p
+	var pool_len := 11.0
+	var depth := 2.6
+	var rise := 1.2
+	var radius := 1.3
+	# Near landing, solid down to the pool floor, with a lip on its pool side.
+	var near_c := start + fwd * 1.5
+	_box(Transform3D(basis, near_c + Vector3.DOWN * depth / 2), Vector3(w, depth, 3.0), "dry", "ledge")
+	platforms.append({"kind": "ledge", "centre": near_c, "size": Vector3(w, 1, 3.0), "heading": fwd})
+	_grab_line(start + fwd * 3.0, Vector3.DOWN, basis.x, w - 0.3, "lip", -fwd)
+	# The pool.
+	var pool_c := start + fwd * (3.0 + pool_len / 2) + Vector3.DOWN * depth
+	_flat(pool_c, Vector3(w, 1, pool_len), "pool", "pool", "splash")   # not dressed like the start pool
+	for side: float in [-1.0, 1.0]:
+		# Visible side walls, and tall invisible ones: bouncing high mustn't fling you off.
+		_box(Transform3D(basis, pool_c + basis.x * side * (w / 2 + 0.15) + Vector3.UP * (depth + 0.6) / 2),
+			Vector3(0.3, depth + 0.6, pool_len), "dry", "wall")
+		_barrier(Transform3D(basis, pool_c + basis.x * side * (w / 2 + 0.3) + Vector3.UP * 4.0), Vector3(0.4, 8.0, pool_len + 6.0))
+	# Three balls, tops a little above the landing, 3.3 m apart.
+	var balls: Array[Vector3] = []
+	for i in 3:
+		var c := start + fwd * (3.0 + 2.2 + 3.3 * i) + basis.x * rng.randf_range(-0.6, 0.6) \
+			+ Vector3.UP * (0.25 - radius)
+		balls.append(c)
+		var ball := StaticBody3D.new()
+		ball.position = c
+		ball.set_meta("surface", "slime")      # nothing to hold: bounce or slide off
+		ball.set_meta("piece", "ball")
+		ball.set_meta("bounce", Player.BOUNCE_VELOCITY)
+		var col := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = radius
+		col.shape = sphere
+		ball.add_child(col)
+		var model := features._model("big_ball")
+		if model:
+			model.position = Vector3.DOWN * radius
+			model.scale = Vector3.ONE * radius
+			ball.add_child(model)
+		else:
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = radius
+			sm.height = radius * 2
+			mi.mesh = sm
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.9, 0.08, 0.06)
+			m.roughness = 0.2
+			mi.material_override = m
+			ball.add_child(mi)
+		add_child(ball)
+		# A post holding it up out of the water.
+		var post_h := c.y - radius - (top - depth) + 0.3
+		var pm := features._model("ball_post")
+		if pm:
+			pm.position = Vector3(c.x, top - depth, c.z)
+			pm.scale = Vector3(1, post_h, 1)
+			add_child(pm)
+	# Far ledge: higher, solid down to the pool floor, with its lip for the last jump.
+	var far := start + fwd * (3.0 + pool_len)
+	var far_top := top + rise
+	var far_c := Vector3(far.x, far_top, far.z) + fwd * 1.5
+	_box(Transform3D(basis, far_c + Vector3.DOWN * (depth + rise) / 2), Vector3(w, depth + rise, 3.0), "dry", "ledge")
+	platforms.append({"kind": "ledge", "centre": far_c, "size": Vector3(w, 1, 3.0), "heading": fwd})
+	_grab_line(Vector3(far.x, far_top, far.z), Vector3.DOWN, basis.x, w - 0.3, "lip", fwd)
+	var end := Vector3(far.x, far_top, far.z) + fwd * 3.0
+	segments.append({
+		"zone": zi, "index": _piece_index, "a": start, "b": end, "normal": Vector3.UP, "right": basis.x,
+		"surface": "pool", "slope_deg": 0.0, "ridges": false, "grabs": [] as Array[GrabLine], "width": w, "kind": "balls",
+	})
+	wipeouts.append({"kind": "balls", "zone": zi, "start": start, "fwd": fwd, "balls": balls, "pool_y": top - depth,
+		"far_lip": Vector3(far.x, far_top, far.z)})
+	_p = end
+
+
+## Sweeper: a raised arena (flush with the route at both ends) over a splash moat, with a padded
+## arm spinning round a post in the middle. Knocked off the side = in the water; climb back up.
+func _sweeper(zi: int, zone: ZoneDef) -> void:
+	var fwd := _fwd()
+	var basis := _flat_basis(fwd)
+	var length := 13.0
+	var arena_w := maxf(zone.width, 9.0)
+	var moat_w := arena_w + 6.0
+	var drop := 1.4
+	var start := _p
+	var centre := start + fwd * length / 2
+	_flat(centre + Vector3.DOWN * drop, Vector3(moat_w, 1, length), "pool", "pool", "splash")
+	_puff(centre + Vector3.DOWN * (drop + 0.5), Vector3(moat_w, 1, length))
+	_box(Transform3D(basis, centre + Vector3.DOWN * drop / 2), Vector3(arena_w, drop, length), "dry", "ledge")
+	platforms.append({"kind": "sweeper", "centre": centre, "size": Vector3(arena_w, 1, length), "heading": fwd})
+	for side: float in [-1.0, 1.0]:
+		_grab_line(centre + basis.x * side * arena_w / 2 + fwd * 0.0, Vector3.DOWN, fwd, length - 0.6, "lip", -basis.x * side)
+	# The post.
+	var post := StaticBody3D.new()
+	post.position = centre
+	post.set_meta("surface", "dry")
+	post.set_meta("piece", "post")
+	var col := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.45
+	cyl.height = 2.4
+	col.shape = cyl
+	col.position = Vector3.UP * 1.2
+	post.add_child(col)
+	var hub := features._model("sweeper_hub")
+	if hub:
+		post.add_child(hub)
+	add_child(post)
+	var zone_speed := 0.3 + 0.08 * zi
+	var speed := zone_speed * (1.0 if rng.randf() < 0.5 else -1.0)
+	var reach := arena_w / 2 + 1.0
+	hazards.add_sweeper(centre, reach, speed, rng.randf() * TAU)
+	segments.append({
+		"zone": zi, "index": _piece_index, "a": start, "b": start + fwd * length, "normal": Vector3.UP, "right": basis.x,
+		"surface": "dry", "slope_deg": 0.0, "ridges": false, "grabs": [] as Array[GrabLine], "width": moat_w, "kind": "sweeper",
+	})
+	wipeouts.append({"kind": "sweeper", "zone": zi, "centre": centre, "fwd": fwd, "arena_w": arena_w, "hazard": hazards.list.size() - 1})
+	_p = start + fwd * length
+
+
 # --- Building blocks --------------------------------------------------------
 
 ## A ramp starting at `a`, heading `fwd` (horizontal), rising at `angle`. U-shaped trough
@@ -525,9 +667,9 @@ func _grab_line(at: Vector3, downhill: Vector3, axis: Vector3, width: float, kin
 
 ## A flat platform with its top at centre.y, lined up with the current heading, with
 ## invisible barriers along both sides (a slide coming off a turn mustn't skate off the edge).
-func _flat(centre: Vector3, size: Vector3, surface: String, colour_key: String) -> void:
+func _flat(centre: Vector3, size: Vector3, surface: String, colour_key: String, kind := "") -> void:
 	var basis := _flat_basis(_fwd())
-	platforms.append({"kind": colour_key, "centre": centre, "size": size, "heading": _fwd()})
+	platforms.append({"kind": kind if kind != "" else colour_key, "centre": centre, "size": size, "heading": _fwd()})
 	_box(Transform3D(basis, centre - Vector3(0, size.y / 2, 0)), size, surface, colour_key)
 	for side: float in [-1.0, 1.0]:
 		_barrier(Transform3D(basis, centre + basis.x * side * (size.x / 2 + 0.2) + Vector3.UP * (BARRIER_HEIGHT / 2 - 0.3)),

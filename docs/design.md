@@ -97,7 +97,8 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
   helter-skelter **spiral**), **steps** (sheer walls with a lip: jump-grab, boost or haul) and
   **splits** (a steep slippery chute beside a ridged lane with a step), **wide** open
   sections (flare to 13–16 m, full of features to pick a route through) and **pinches**
-  (one steep ~4 m gap). Plain ramps get **features** by zone weight: bumps, grip islands,
+  (one steep ~4 m gap), and Total Wipeout pieces: **balls** and **sweeper** (see Hazards).
+  Plain ramps get **features** by zone weight: bumps, grip islands,
   cargo nets, handles, side shelves (`scripts/slide/features.gd`). U-shaped troughs,
   smooth swept curves, **tube** zones with a roof, platforms resting on cloud puffs. Kit pieces are shared; maps reskin and
   remix them, and can add their own.
@@ -113,8 +114,13 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
 | 5 | **Storm Summit** | Wind, rain, very few holds. The final push |
 
 ## Hazards (shared pool; maps choose which to use)
-Water jets / cannons, timed sprinklers, soap / slime spills, rolling balls and rubber rings,
-sweeper arms, wind gusts, waves (a surge down the slide every so often).
+Total Wipeout style, all timed by the host-synced run clock (`scripts/slide/hazards.gd`):
+- ✅ **Big red balls**: bounce across giant balls over a splash pool; fall in, climb out, retry
+- ✅ **Sweeper**: spinning padded arm on a raised arena over a moat
+- Punch wall (gloves out of the side walls), wrecking balls (Flumes), spinning platforms,
+  foam / slime cannons, timed sprinklers, rolling rubber rings, wave surges, wind gusts
+Zones: Kiddie Pool big balls · Sprinkler Fields foam cannons + punch wall · Flumes wrecking
+balls · Slime Works spinning platforms + slime cannons · Storm Summit sweeper + waves.
 
 ## Online (networking)
 Ported from Exhibit A (which came from Ferrymen):
@@ -167,7 +173,8 @@ armbands; cosmetics later. Each map has its own palette.
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards. ✅ First pass: wider zones, `wide` / `pinch` pieces, things on the slide
    (bumps, grip islands, cargo nets, handles, side shelves) with Blender models. Still to do:
-   moving hazards (rolling rings, sprinklers, wave surges, slime spills), items
+   moving hazards. ✅ Big red balls + sweeper (host-clock timed). Still to do: punch wall,
+   wrecking balls, spinning platforms, cannons, sprinklers, wave surges, items
 6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
    tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes
 6b. ✅ Ferrymen water (foam streaks, ripples, waterfall sheets on wet steps) and first
@@ -185,6 +192,7 @@ armbands; cosmetics later. Each map has its own palette.
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
 - `scripts/slide/water.gd` + shaders: water surfaces, waterfalls, spray
 - `scripts/slide/floor.gd` + `floor.gdshader`: slide floor skins per zone
+- `scripts/slide/hazards.gd` moving hazards, posed from the run clock (sweeper)
 - `scripts/slide/features.gd` things on the slide (bumps, islands, nets, handles, shelves)
 - `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)

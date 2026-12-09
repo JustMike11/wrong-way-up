@@ -172,6 +172,9 @@ func _selftest() -> void:
 	# --- Things on the slide (Features) ---
 	await _feature_tests(results)
 
+	# --- Wipeout hazards ---
+	await _wipeout_tests(results)
+
 	# --- Climbing moves (on a ridged slope) ---
 	var rseg := _find_ridged()
 	var ridges: Array = rseg.grabs.filter(func(g): return g.kind == "ridge")
@@ -360,6 +363,44 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 	results["co-op: catch a teammate sliding past"] = caught and b.hanging_player == a
 	a.reset_intent()
 	b.reset_intent()
+
+
+## Big red balls and the sweeper, on the real course (skipped if this seed has none).
+func _wipeout_tests(results: Dictionary) -> void:
+	var kinds := slide.wipeouts.map(func(w): return w.kind)
+	print("  wipeouts: %s" % ", ".join(kinds))
+	for wo in slide.wipeouts:
+		if wo.kind == "balls" and not results.has("big ball: land on it and bounce"):
+			var b0: Vector3 = wo.balls[0]
+			_place_at(b0 + Vector3.UP * 3.5)
+			var n0 := player.bounces
+			var peak := -INF
+			for i in 90:
+				await get_tree().physics_frame
+				if player.bounces > n0:
+					peak = maxf(peak, player.global_position.y)
+			results["big ball: land on it and bounce"] = player.bounces > n0 and peak > b0.y + 1.3 + 0.5
+			# Fallen in: the far wall is out of reach from the water, the near lip isn't.
+			var pool_y: float = wo.pool_y
+			var lip: Vector3 = wo.far_lip
+			results["big balls: far ledge too high from the pool"] = lip.y - pool_y > 0.9 + 1.2 + Player.REACH
+		if wo.kind == "sweeper" and not results.has("sweeper knocks you into the moat"):
+			var h: Dictionary = slide.hazards.list[wo.hazard]
+			var c: Vector3 = wo.centre
+			# Stand on the route line past the post: the arm comes round within half a turn and
+			# throws you sideways, off the arena.
+			var sf: Vector3 = wo.fwd
+			_place_at(c + sf * 2.5 + Vector3.UP * 0.2)
+			player.yaw = 0.0
+			var k0 := player.knocks
+			var low := INF
+			for i in 240:
+				await get_tree().physics_frame
+				low = minf(low, player.global_position.y)
+			print("  sweeper: knocks %d, lowest %.2f m below the arena, speed %.2f rev/s" % [player.knocks - k0, c.y - low, h.speed])
+			results["sweeper knocks you into the moat"] = player.knocks > k0 and low < c.y - 0.8
+	run.team_camp = -1
+	run.progress[1] = -1
 
 
 ## Grip islands, bumps, shelves and nets on the real course.

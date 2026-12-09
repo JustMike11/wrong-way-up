@@ -117,3 +117,21 @@
 - Gotchas: the Compatibility renderer ignored source_color uniform defaults, so Floor sets
   every uniform; yellow under a blue water tint went grey, so water is now a clear film.
 - Shots: `20_skin_zoneN_*` per zone.
+
+## 2026-12-09 — 0.7 Total Wipeout: big red balls + sweeper (moving hazards, part 1)
+- `scripts/slide/hazards.gd` (class Hazards): moving hazards driven purely by the run clock
+  (`Run.elapsed`, host-synced every second), so every machine sees the same swing with no extra
+  traffic. Hits only act on the locally owned climber (`Player.knock()`); others see it in sync.
+  Hazard layout goes in `Run.state_text()` (`haz=`) for the desync checker.
+- `balls` piece: sunken splash pool with three giant bouncy red balls (meta `bounce`; slime
+  surface so you can't stand still on them). Near wall has a lip to climb back out; far ledge
+  is out of reach from the water without a boost.
+- `sweeper` piece: raised arena over a splash moat, padded two-armed sweeper on a post; speed
+  rises per zone, random direction. Knocked off = in the moat, climb back via the side lips.
+- Player: `knock(impulse)` (lets go, flies, cooldown) and `_bounce()` off bouncy bodies.
+- Models (`build_slide.py`): big_ball, ball_post, sweeper_arm, sweeper_hub.
+- Wipeout pools are platforms of kind `splash` so the start-pool props don't land in them.
+- Tests: selftest bounce / far-ledge reach / sweeper knock into the moat; net test checks the
+  hazard clock is in step (and hazards are in the agreed state). Shots 21–22.
+- Next: punch wall, wrecking balls in the Flumes, spinning platforms + slime cannons in Slime
+  Works, foam cannons / sprinklers, wave surges.
