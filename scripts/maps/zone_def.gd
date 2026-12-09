@@ -19,6 +19,16 @@ var bank_deg := 10.0                    ## how much turns lean in
 var spiral := false                     ## turns all go the same way (helter-skelter)
 var tube := false                       ## enclosed flume: roof and straight sides
 var step_height := Vector2(2.0, 2.6)    ## min / max height of a step (jump ~1.2 m + reach)
+## Things on the slide (see Features), picked by weight and scattered over plain ramps:
+##   bump    inflatable hump across part of the slide: stops a slide, stand on top to rest
+##   island  grip-pad patch: no drain, no slip (the only safe spots on slime)
+##   net     cargo net up the slope: a ladder of handholds, slow but sure
+##   handles pool-noodle handles to grab here and there
+##   shelf   a flat ledge in the side wall with a lip: climb up into it and rest
+var features := {"bump": 2, "island": 2, "net": 1, "handles": 1, "shelf": 1}
+var feature_every := 7.0                ## metres of plain ramp per feature
+var wide_width := 15.0                  ## width of `wide` pieces (open sections, pick a route)
+var pinch_width := 4.5                  ## width of `pinch` pieces (everyone through one hard gap)
 
 
 ## Build a zone from a dictionary of the fields above.

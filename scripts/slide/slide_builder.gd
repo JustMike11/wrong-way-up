@@ -6,6 +6,9 @@ extends Node3D
 ##   turn      a banked curve (zones with `spiral` always turn the same way: helter-skelter)
 ##   step      a sheer wall with a lip on top: jump and grab, boost, or get hauled up
 ##   split     two lanes side by side: a steep fast chute, or gentler ridged ramps with a step
+##   wide      the slide flares out into an open section full of features: pick your route
+##   pinch     it narrows to one steep gap the whole team has to get through
+## Plain ramps get things on them too (bumps, grip islands, nets, handles, shelves: Features).
 ## Rest ledges between pieces, a camp (checkpoint) at the end of each zone, the summit at
 ## the top. Ramps are U-shaped troughs; `tube` zones get a roof; turns are smooth swept
 ## curves. Platforms sit on puffs of cloud.
@@ -45,6 +48,7 @@ var _piece_index := 0
 var _vis := RandomNumberGenerator.new()  ## looks-only randomness, so dressing never changes the layout
 ## Flat places for dressing: {kind (pool / ledge / camp / summit / fork / merge), centre, size, heading}
 var platforms: Array[Dictionary] = []
+var features: Features
 
 
 func build(p_map: MapDef, seed_value: int) -> void:
@@ -60,6 +64,7 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	_p = Vector3.ZERO
 	_yaw = 0.0
 	_vis.seed = seed_value * 7919 + 13
+	features = Features.new(self)
 
 	# Splash pool at the bottom: a big flat landing.
 	_flat(_p + Vector3(0, 0, -7), Vector3(16, 1, 14), "pool", "pool")
@@ -81,6 +86,11 @@ func build(p_map: MapDef, seed_value: int) -> void:
 					_step(zi, zone)
 				"split":
 					_split(zi, zone)
+				"wide", "pinch":
+					if zone.tube:
+						_straight(zi, zone)
+					else:
+						_flared(zi, zone, kind)
 				_:
 					_straight(zi, zone)
 			var last := pi == zone.segments - 1
@@ -156,6 +166,8 @@ func _straight(zi: int, zone: ZoneDef, lip := true) -> void:
 	var surface := _pick(zone.surfaces)
 	var ridged := rng.randf() < zone.ridge_chance
 	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, surface, ridged)
+	if not ridged:
+		features.scatter(seg, zone)
 	_p = seg.b
 	if lip:
 		_end_lip(zi, zone, seg)
@@ -204,8 +216,61 @@ func _turn(zi: int, zone: ZoneDef, dir: float) -> void:
 	_end_lip(zi, zone, seg)
 
 
-## One smooth trough (or tube) swept along `frames` ({c, f, r, n}: centre of the floor,
-## forwards, right, up). Drawn as one smooth mesh. Collision is solid overlapping blocks, one
+## A straight stretch whose width eases out to the zone's wide_width (an open section with
+## lots of features to pick a route through) or in to its pinch_width (one steep, slippery gap
+## with only a few holds), and back again.
+func _flared(zi: int, zone: ZoneDef, kind: String) -> void:
+	var wide := kind == "wide"
+	var mid_w := zone.wide_width if wide else minf(zone.pinch_width, zone.width)
+	var flare := 6.0
+	var middle := rng.randf_range(18.0, 26.0) if wide else rng.randf_range(9.0, 13.0)
+	var lo := zone.slope_deg.x
+	var hi := zone.slope_deg.y
+	var angle := deg_to_rad(rng.randf_range(lo, lerpf(lo, hi, 0.5)) if wide else minf(hi + 3.0, 36.0))
+	# Slippery, so the features matter: never plain dry or a pad.
+	var slick := {}
+	for k in zone.surfaces:
+		if not (k in ["dry", "pad"]):
+			slick[k] = zone.surfaces[k]
+	var surface := _pick(slick) if not slick.is_empty() else "wet"
+	var fwd := _fwd()
+	var x := Vector3.UP.cross(fwd).normalized()
+	var f := (fwd * cos(angle) + Vector3.UP * sin(angle)).normalized()
+	var n := f.cross(x).normalized()
+	var total := flare * 2 + middle
+	var marks: Array[float] = []
+	for i in 9:
+		marks.append(flare * i / 8.0)
+	for i in 9:
+		marks.append(flare + middle + flare * i / 8.0)
+	var frames: Array = []
+	for d in marks:
+		var u := 1.0
+		if d < flare:
+			u = d / flare
+		elif d > flare + middle:
+			u = (total - d) / flare
+		frames.append({"c": _p + f * d, "f": f, "r": x, "n": n, "w": lerpf(zone.width, mid_w, smoothstep(0.0, 1.0, u))})
+	_sweep(frames, zone.width, surface, false)
+	var seg: Dictionary
+	for i in frames.size() - 1:
+		seg = {
+			"zone": zi, "index": _piece_index, "a": frames[i].c, "b": frames[i + 1].c,
+			"normal": n, "right": x, "surface": surface, "slope_deg": rad_to_deg(angle),
+			"ridges": false, "grabs": [] as Array[GrabLine], "width": minf(frames[i].w, frames[i + 1].w), "kind": kind,
+		}
+		segments.append(seg)
+		if i == 8:   # the long middle stretch
+			if wide:
+				features.scatter(seg, zone, 2.6)
+			elif rng.randf() < 0.6:
+				features.scatter(seg, zone, 0.5, ["net", "handles", "island"])
+	_p = _p + f * total
+	_end_lip(zi, zone, seg)
+
+
+## One smooth trough (or tube) swept along `frames` ({c, f, r, n, optional w}: centre of the
+## floor, forwards, right, up, width there). Drawn as one smooth mesh. Collision is solid overlapping blocks, one
 ## per sample, for the floor, the invisible upright barriers and a tube's roof: a thin
 ## triangle-mesh floor let fast slides (ice, 18 m/s) tunnel through.
 func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
@@ -229,6 +294,9 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 	for i in frames.size() - 1:
 		var A: Dictionary = frames[i]
 		var B: Dictionary = frames[i + 1]
+		var ha: float = A.get("w", width) / 2.0
+		var hb: float = B.get("w", width) / 2.0
+		hw = maxf(ha, hb)
 		var an: Vector3 = A.n
 		var bn: Vector3 = B.n
 		var ar: Vector3 = A.r
@@ -245,24 +313,29 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 		var turn := ar.angle_to(br)
 		var length := ac.distance_to(bc) + hw * turn + 0.2
 		var mid := (ac + bc) / 2
-		body.add_child(_block(Transform3D(bas, mid - n * t / 2), Vector3(width + 0.1, t, length)))
+		body.add_child(_block(Transform3D(bas, mid - n * t / 2), Vector3(hw * 2 + 0.1, t, length)))
 		for side: float in [-1.0, 1.0]:
-			walls.add_child(_block(Transform3D(bas, mid + r * side * (hw + 0.4) + n * (BARRIER_HEIGHT / 2 - 0.3)),
-				Vector3(0.4, BARRIER_HEIGHT, length)))
+			# Barriers follow the edge itself, so they stay sealed where the width changes.
+			var ea := ac + ar * side * (ha + 0.4)
+			var eb := bc + br * side * (hb + 0.4)
+			var ez := (eb - ea).normalized()
+			var ex := n.cross(ez).normalized()
+			walls.add_child(_block(Transform3D(Basis(ex, n, ez), (ea + eb) / 2 + n * (BARRIER_HEIGHT / 2 - 0.3)),
+				Vector3(0.4, BARRIER_HEIGHT, ea.distance_to(eb) + hw * turn + 0.4)))
 		if tube:
-			walls.add_child(_block(Transform3D(bas, mid + n * (side_h + 0.15)), Vector3(width + 0.6, 0.3, length)))
+			walls.add_child(_block(Transform3D(bas, mid + n * (side_h + 0.15)), Vector3(hw * 2 + 0.6, 0.3, length)))
 		# Floor (top), with UVs in metres (u across, v along) for the water flow, and its underside.
 		var va := along
 		along += ac.distance_to(bc)
-		for v in [[ac - ar * hw, an, Vector2(-hw, va)], [ac + ar * hw, an, Vector2(hw, va)], [bc + br * hw, bn, Vector2(hw, along)],
-				[ac - ar * hw, an, Vector2(-hw, va)], [bc + br * hw, bn, Vector2(hw, along)], [bc - br * hw, bn, Vector2(-hw, along)]]:
+		for v in [[ac - ar * ha, an, Vector2(-ha, va)], [ac + ar * ha, an, Vector2(ha, va)], [bc + br * hb, bn, Vector2(hb, along)],
+				[ac - ar * ha, an, Vector2(-ha, va)], [bc + br * hb, bn, Vector2(hb, along)], [bc - br * hb, bn, Vector2(-hb, along)]]:
 			floor_st.set_normal(v[1])
 			floor_st.set_uv(v[2])
 			floor_st.add_vertex(v[0])
-		_strip(side_st, ac - ar * hw - an * t, ac + ar * hw - an * t, bc - br * hw - bn * t, bc + br * hw - bn * t, -an, -bn)
+		_strip(side_st, ac - ar * ha - an * t, ac + ar * ha - an * t, bc - br * hb - bn * t, bc + br * hb - bn * t, -an, -bn)
 		for side: float in [-1.0, 1.0]:
-			var ea := ac + ar * hw * side
-			var eb := bc + br * hw * side
+			var ea := ac + ar * ha * side
+			var eb := bc + br * hb * side
 			var ta := ea + ar * side * side_h * sin(lean) + an * side_h * cos(lean)
 			var tb := eb + br * side * side_h * sin(lean) + bn * side_h * cos(lean)
 			_strip(side_st, ea, ta, eb, tb, -ar * side, -br * side)          # the side, inner face
@@ -275,7 +348,7 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 		if tube:
 			var ra := ac + an * side_h
 			var rb := bc + bn * side_h
-			_strip(roof_st, ra - ar * hw, ra + ar * hw, rb - br * hw, rb + br * hw, -an, -bn)
+			_strip(roof_st, ra - ar * ha, ra + ar * ha, rb - br * hb, rb + br * hb, -an, -bn)
 	var mesh := ArrayMesh.new()
 	floor_st.commit(mesh)
 	mesh.surface_set_material(0, Water.material(surface, true) if Water.is_water(surface) else _material(surface))

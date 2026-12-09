@@ -198,6 +198,45 @@ func _tour() -> void:
 		await _frames(6)
 		await _shot("15_first_person_water")
 
+	# 16. A wide open section from above and behind: bumps, islands, nets to pick a route through.
+	var wide := _middle_of("wide")
+	if not wide.is_empty():
+		var wa: Vector3 = wide.a
+		var wb: Vector3 = wide.b
+		var wf := (wb - wa).normalized()
+		_put(mates[0], wa.lerp(wb, 0.3) + Vector3(wide.right) * 3.0, _yaw_up(wide))
+		_put(mates[1], wa.lerp(wb, 0.45) - Vector3(wide.right) * 2.0, _yaw_up(wide))
+		_third(wa - wf * 10.0 + Vector3.UP * 9.0, wa.lerp(wb, 0.55))
+		await _shot("16_wide_section")
+		# 17. First person at the bottom of it.
+		_first_person(wa + Vector3(wide.normal) * 0.2 - wf * 1.0, wf, -0.15)
+		await _frames(6)
+		await _shot("17_first_person_wide")
+		_park_mates()
+
+	# 18. A pinch: the slide narrows to one steep gap.
+	var pinch := _middle_of("pinch")
+	if not pinch.is_empty():
+		var pa: Vector3 = pinch.a
+		var pb: Vector3 = pinch.b
+		var pf := (pb - pa).normalized()
+		_third(pa - pf * 16.0 + Vector3.UP * 6.0 + Vector3(pinch.right) * 4.0, pa.lerp(pb, 0.5))
+		await _shot("18_pinch")
+
+	# 19. Features on a plain ramp, close up: the ramp with the most of them.
+	var busiest := {}
+	for sg in slide.segments:
+		if sg.kind == "straight" and sg.surface != "dry" and not slide.map.zones[sg.zone].tube and sg.get("features", []).size() > busiest.get("features", []).size():
+			busiest = sg
+	if not busiest.is_empty():
+		var fa: Vector3 = busiest.a
+		var fb: Vector3 = busiest.b
+		var ff := (fb - fa).normalized()
+		_put(mates[0], fa.lerp(fb, 0.35) + Vector3(busiest.normal) * 0.1, _yaw_up(busiest))
+		_third(fa - Vector3(ff.x, 0, ff.z).normalized() * 6.0 + Vector3.UP * 7.0, fa.lerp(fb, 0.5))
+		await _shot("19_ramp_features")
+		_park_mates()
+
 	print("SHOTS saved to %s" % ProjectSettings.globalize_path(out_dir))
 	get_tree().quit(0)
 
@@ -253,6 +292,17 @@ func _first_kind(kind: String, min_zone := 0) -> Dictionary:
 			if sg.kind == kind and sg.zone >= zone:
 				return sg
 	return {}
+
+
+## The long middle stretch of the first wide / pinch piece.
+func _middle_of(kind: String) -> Dictionary:
+	var best := {}
+	for sg in slide.segments:
+		if sg.kind == kind and (best.is_empty() or Vector3(sg.a).distance_to(sg.b) > Vector3(best.a).distance_to(best.b)):
+			best = sg
+		elif not best.is_empty() and sg.kind != kind:
+			break
+	return best
 
 
 func _first_wet() -> Dictionary:

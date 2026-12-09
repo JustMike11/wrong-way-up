@@ -95,7 +95,10 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
 - The **SlideBuilder** turns any MapDef + seed into a course along a turning heading. Each
   zone picks pieces by weight: **straight** ramps (maybe ridged), banked **turns** (or a
   helter-skelter **spiral**), **steps** (sheer walls with a lip: jump-grab, boost or haul) and
-  **splits** (a steep slippery chute beside a ridged lane with a step). U-shaped troughs,
+  **splits** (a steep slippery chute beside a ridged lane with a step), **wide** open
+  sections (flare to 13–16 m, full of features to pick a route through) and **pinches**
+  (one steep ~4 m gap). Plain ramps get **features** by zone weight: bumps, grip islands,
+  cargo nets, handles, side shelves (`scripts/slide/features.gd`). U-shaped troughs,
   smooth swept curves, **tube** zones with a roof, platforms resting on cloud puffs. Kit pieces are shared; maps reskin and
   remix them, and can add their own.
 - Later: in-game slide editor and Steam Workshop for player-made slides.
@@ -159,7 +162,9 @@ armbands; cosmetics later. Each map has its own palette.
 4. ✅ Online 2–4 players, ported from Exhibit A: Net autoload (solo / LAN / Steam lobbies +
    invites), menu + lobby with map pick, SnapshotBuffer playback, host-authoritative run state,
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
-5. Items and hazards, exhausted state
+5. Items and hazards. ✅ First pass: wider zones, `wide` / `pinch` pieces, things on the slide
+   (bumps, grip islands, cargo nets, handles, side shelves) with Blender models. Still to do:
+   moving hazards (rolling rings, sprinklers, wave surges, slime spills), items
 6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
    tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes
 6b. ✅ Ferrymen water (foam streaks, ripples, waterfall sheets on wet steps) and first
@@ -176,6 +181,8 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
 - `scripts/slide/water.gd` + shaders: water surfaces, waterfalls, spray
+- `scripts/slide/features.gd` things on the slide (bumps, islands, nets, handles, shelves)
+- `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
 - `scripts/player.gd` climber: grip, wetness, holding vs sliding, grabbing, network sync
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)

@@ -89,3 +89,20 @@
 - `Dressing` loads the GLBs when present and falls back to primitives.
 - Tests: maptest, selftest, net test all PASS.
 - Known: spray particles still render greyish.
+
+## 2026-12-09 — 0.6 Things on the slide, wider slides (step 5, first pass)
+- Wider zones (Kiddie Pool 12 m, Sprinkler Fields 11, Slime Works 10, Storm Summit 9).
+- New pieces: `wide` (flares out to 13–16 m, slippery, packed with features: pick a route)
+  and `pinch` (narrows to ~4 m, steep, few holds). Swept with per-frame width; barriers follow
+  the edge so the flare stays sealed.
+- `scripts/slide/features.gd`: bump (inflatable roll, stops a slide, rest on top), grip island
+  (pad: no drain, no slip), cargo net (rungs every 0.9 m), pool-noodle handles, side shelf
+  (flat ledge in the wall with a lip). Scattered on plain (non-ridged) ramps by
+  `ZoneDef.features` / `feature_every`; seeded rng so every peer builds the same course.
+- Models: `tools/blender/build_slide.py` → bump, grip_mat, cargo_net, noodle_handle,
+  float_towel in `assets/models/slide/`. Bump rebuilt as lathed bands after the first preview
+  looked like a stack of coins.
+- Selftest: grip island, bump stops a slide, shelf rest, grab a net rung. Shots 16–19.
+- Tests: maptest, selftest, net test all PASS.
+- Next: moving hazards (rolling rings, sprinklers, wave surges, slime spills) — host-timed,
+  needs net test coverage.

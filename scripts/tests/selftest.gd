@@ -169,6 +169,9 @@ func _selftest() -> void:
 		run.team_camp = -1
 		run.progress[1] = -1
 
+	# --- Things on the slide (Features) ---
+	await _feature_tests(results)
+
 	# --- Climbing moves (on a ridged slope) ---
 	var rseg := _find_ridged()
 	var ridges: Array = rseg.grabs.filter(func(g): return g.kind == "ridge")
@@ -359,6 +362,72 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 	b.reset_intent()
 
 
+## Grip islands, bumps, shelves and nets on the real course.
+func _feature_tests(results: Dictionary) -> void:
+	var found := {}
+	for sg in slide.segments:
+		for ft in sg.get("features", []):
+			var k: String = ft.kind
+			if k == "bump" and sg.surface == "dry":
+				continue   # a bump on a dry ramp: nothing to stop
+			if not found.has(k):
+				found[k] = {"seg": sg, "pos": ft.pos}
+	print("  features found: %s" % ", ".join(found.keys()))
+
+	# Grip island: standing on it doesn't drain grip and you don't slip.
+	if found.has("island"):
+		var fi: Dictionary = found.island
+		_place_at(Vector3(fi.pos) + Vector3(fi.seg.normal) * 0.4)
+		player.grip = 50.0
+		player.wetness = 0.5
+		var start := player.global_position
+		await _frames(90)
+		results["grip island: no drain, no slip"] = player.grip >= 50.0 and player.global_position.distance_to(start) < 0.6
+
+	# Bump: sliding down into it stops you above it.
+	if found.has("bump"):
+		var fb: Dictionary = found.bump
+		var f := (Vector3(fb.seg.b) - Vector3(fb.seg.a)).normalized()
+		_place_at(Vector3(fb.pos) + f * 3.5 + Vector3(fb.seg.normal) * 0.4)
+		player.grip = 0.0
+		player.wetness = 1.0
+		await _frames(150)
+		var above := (player.global_position - Vector3(fb.pos)).dot(f)
+		print("  bump: %.2f m above it, speed %.2f, surface %s, slope %.0f" % [above, player.velocity.length(), fb.seg.surface, fb.seg.slope_deg])
+		# Stopped against it or perched on top of it: either way, not past it.
+		results["bump stops a slide"] = above > -0.7 and player.velocity.length() < 1.5
+		player.grip = Player.MAX_GRIP
+
+	# Shelf: a flat rest spot in the side wall.
+	for pl in slide.platforms:
+		if pl.kind == "shelf":
+			_place_at(Vector3(pl.centre) + Vector3.UP * 0.9)
+			player.grip = 10.0
+			var at := player.global_position
+			await _frames(120)
+			results["shelf: rest and recover"] = player.grip > 30.0 and player.global_position.distance_to(at) < 1.0
+			break
+
+	# Net: its rungs are handholds.
+	if found.has("net"):
+		var fn: Dictionary = found.net
+		var f2 := (Vector3(fn.seg.b) - Vector3(fn.seg.a)).normalized()
+		var want := Vector3(fn.pos) + f2 * 1.4
+		var rung: GrabLine = null
+		for g in get_tree().get_nodes_in_group(GrabLine.GROUP):
+			if g.kind == "ridge" and (rung == null or g.global_position.distance_to(want) < rung.global_position.distance_to(want)):
+				rung = g
+		_place_at(rung.point(0) + rung.downhill * 1.0 + rung.normal * 0.3)
+		player.grab_held = true
+		await _frames(20)
+		print("  net rung %.2f m from want, hanging %s, grab_target %s" % [rung.global_position.distance_to(want), player.hanging, player.grab_target])
+		var held := player.hanging as GrabLine
+		results["grab a cargo net rung"] = held != null and held.global_position.distance_to(want) < 2.0
+		player.grab_held = false
+		player._let_go(false)
+		await _frames(5)
+
+
 func _hang_on_ridge(p: Player, r: GrabLine) -> void:
 	_reset(p, r.point(0) + r.downhill * 1.0 + r.normal * 0.3)
 	p.grab_held = true
@@ -380,6 +449,8 @@ func _find_segment(surface: String) -> Dictionary:
 	var best_len := 0.0
 	for s in slide.segments:
 		var length: float = s.a.distance_to(s.b)
+		if not s.get("features", []).is_empty() or s.kind in ["wide", "pinch"]:
+			continue   # keep scripted checks off bumps and nets
 		if s.surface == surface and length >= 10.0:
 			return s
 		if not (s.surface in ["pad", "slime"]) and length > best_len:
