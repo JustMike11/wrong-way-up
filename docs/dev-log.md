@@ -135,3 +135,6 @@
   hazard clock is in step (and hazards are in the agreed state). Shots 21–22.
 - Next: punch wall, wrecking balls in the Flumes, spinning platforms + slime cannons in Slime
   Works, foam cannons / sprinklers, wave surges.
+- Net test fix: the new pieces changed seed 4242's layout so camp 1 sits on top of a step; the
+  client reached the lip with no grip left from the earlier climb and dropped before the haul.
+  The test now gives it fresh grip and puts the hauler at the edge. Net test PASS (x2).

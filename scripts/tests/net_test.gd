@@ -95,7 +95,9 @@ func _run_host() -> void:
 	var lip := r.slide.camp_lip(0)
 	var theirs_c: Player = r.climbers[_client_id]
 	me.reset_intent()
-	me.teleport(lip.point(0) + lip.climb * 1.6 + Vector3.UP * 0.3)
+	# Stand at the edge, above where they'll hang (the lip can be a sheer step's: they hang lower).
+	me.teleport(lip.point(1.0) + lip.climb * 0.8 + Vector3.UP * 0.3)
+	me.grip = Player.MAX_GRIP
 	_cmd.rpc_id(_client_id, "hang_lip")
 	check(await _wait_for(func(): return theirs_c.flags() & Player.Flag.HANGING, 5.0), "host sees the client hanging on the lip")
 	await _wait(0.8)
@@ -227,6 +229,8 @@ func _cmd(kind: String) -> void:
 		"hang_lip":
 			var lip := r.slide.camp_lip(0)
 			p.teleport(lip.hang_point(1.0))
+			p.grip = Player.MAX_GRIP   # fresh hands: the earlier climb may have used it all up
+			p.exhausted = false
 			p.grab_held = true
 			p._catch(lip)
 		"hang_on_host":
