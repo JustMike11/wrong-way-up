@@ -71,7 +71,7 @@ to the bottom. Rarer items. Whole team at the bottom = run over. Separate leader
 Most sections are designed to need at least 2 players.
 
 ## Items (limited slots, found on ledges and at camps)
-Suction cups (temporary hold), towel (dry you or a patch), rope, plunger grapple,
+Suction cups (temporary hold), towel (lay it down: a dry patch to stand on), rope, plunger grapple,
 grip chalk / rubber gloves, snacks / energy drink (restore grip), float ring (slows a fall).
 Maps can add their own items (e.g. ice picks on Frozen Flume).
 
@@ -110,7 +110,7 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
 | # | Zone | Hook |
 |---|---|---|
 | 1 | **Kiddie Pool** | Gentle, wide, lots of ridges. Teaches grip, chaining, boosting, hauling |
-| 2 | **Sprinkler Fields** | Constant spray and timed sprinklers. Grip and wetness management |
+| 2 | **Sprinkler Fields** | Constant spray, timed sprinklers and foam cannons that knock you |
 | 3 | **The Flumes** | Enclosed tubes and twists. Tight, claustrophobic, chaining in tubes |
 | 4 | **Slime Works** | Patches you can't hold. Route around or chain across them |
 | 5 | **Storm Summit** | Wind, rain, very few holds. The final push |
@@ -198,8 +198,8 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/slide/features.gd` things on the slide (bumps, islands, nets, handles, shelves)
 - `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
-- `scripts/player.gd` climber: grip, wetness, holding vs sliding, grabbing, network sync
-- `scripts/hud.gd` debug HUD (map, zone, height, grip, wetness)
+- `scripts/player.gd` climber: grip, footing vs sliding, grabbing, knocks, network sync
+- `scripts/hud.gd` debug HUD (map, zone, height, grip, state)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces
 - `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from
 - `scripts/maps/` MapDef, ZoneDef, Surfaces (shared surface rules), Maps registry
