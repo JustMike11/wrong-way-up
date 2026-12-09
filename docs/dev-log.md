@@ -106,3 +106,14 @@
 - Tests: maptest, selftest, net test all PASS.
 - Next: moving hazards (rolling rings, sprinklers, wave surges, slime spills) — host-timed,
   needs net test coverage.
+
+## 2026-12-09 — 0.6.1 Floor skins per zone
+- `scripts/slide/floor.gdshader` + `floor.gd` (class Floor): the slide floor is a skin
+  (fibreglass panels with seams and bolts / inflatable vinyl tubes / worn fibreglass) with the
+  surface layered on top (thin running-water film, slime gloop, frost, pad dimples).
+- `MapDef.skin` + `ZoneDef.skin`. Big Slide: yellow fibreglass → orange fibreglass → pink
+  vinyl (Flumes) → teal/white vinyl (Slime Works) → worn navy (Storm Summit). Frozen Flume:
+  pale blue fibreglass, worn at Blizzard Peak.
+- Gotchas: the Compatibility renderer ignored source_color uniform defaults, so Floor sets
+  every uniform; yellow under a blue water tint went grey, so water is now a clear film.
+- Shots: `20_skin_zoneN_*` per zone.

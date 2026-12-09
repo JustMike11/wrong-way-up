@@ -237,6 +237,21 @@ func _tour() -> void:
 		await _shot("19_ramp_features")
 		_park_mates()
 
+	# 20. Each zone's floor skin, first person on its longest plain ramp.
+	for zi in slide.map.zones.size():
+		var zs := {}
+		for sg in slide.segments:
+			if sg.zone == zi and sg.kind in ["straight", "wide"] and sg.get("features", []).size() <= 2 \
+					and (zs.is_empty() or Vector3(sg.a).distance_to(sg.b) > Vector3(zs.a).distance_to(zs.b)):
+				zs = sg
+		if zs.is_empty():
+			continue
+		var za: Vector3 = zs.a
+		var zb: Vector3 = zs.b
+		_first_person(za.lerp(zb, 0.1) + Vector3(zs.normal) * 0.2, zb - za, -0.3)
+		await _frames(6)
+		await _shot("20_skin_zone%d_%s" % [zi + 1, slide.map.zones[zi].id])
+
 	print("SHOTS saved to %s" % ProjectSettings.globalize_path(out_dir))
 	get_tree().quit(0)
 

@@ -16,6 +16,7 @@ static func make() -> MapDef:
 		"wall": Color(0.6, 0.75, 0.9),
 		"camp": Color(0.85, 0.45, 0.25),
 	}
+	m.skin = {"style": "fibreglass", "base": Color(0.55, 0.75, 0.95), "alt": Color(0.75, 0.87, 1.0), "seam": Color(0.25, 0.35, 0.5)}
 	m.zones = [
 		ZoneDef.from({
 			"id": "foothills", "title": "Foothills",
@@ -34,6 +35,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "blizzard_peak", "title": "Blizzard Peak",
+			"skin": {"style": "worn", "base": Color(0.4, 0.55, 0.8), "wear": 0.8},
 			"segments": 7, "slope_deg": Vector2(24, 34), "width": 6.0,
 			"surfaces": {"ice": 6, "pad": 1}, "ridge_chance": 0.35,
 			"pieces": {"straight": 2, "turn": 1, "step": 3, "pinch": 1}, "step_height": Vector2(2.4, 3.2),

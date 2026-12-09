@@ -49,6 +49,8 @@ var _vis := RandomNumberGenerator.new()  ## looks-only randomness, so dressing n
 ## Flat places for dressing: {kind (pool / ledge / camp / summit / fork / merge), centre, size, heading}
 var platforms: Array[Dictionary] = []
 var features: Features
+var _skin := {}                    ## the current zone's floor skin (Floor)
+var _skin_key := ""
 
 
 func build(p_map: MapDef, seed_value: int) -> void:
@@ -64,6 +66,7 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	_p = Vector3.ZERO
 	_yaw = 0.0
 	_vis.seed = seed_value * 7919 + 13
+	_skin = {}
 	features = Features.new(self)
 
 	# Splash pool at the bottom: a big flat landing.
@@ -73,6 +76,8 @@ func build(p_map: MapDef, seed_value: int) -> void:
 
 	for zi in map.zones.size():
 		var zone: ZoneDef = map.zones[zi]
+		_skin = Floor.skin_for(map, zone)
+		_skin_key = "%s/%d" % [map.id, zi]
 		var turn_dir := 1.0 if rng.randf() < 0.5 else -1.0
 		for pi in zone.segments:
 			_piece_index = pi
@@ -351,7 +356,8 @@ func _sweep(frames: Array, width: float, surface: String, tube: bool) -> void:
 			_strip(roof_st, ra - ar * ha, ra + ar * ha, rb - br * hb, rb + br * hb, -an, -bn)
 	var mesh := ArrayMesh.new()
 	floor_st.commit(mesh)
-	mesh.surface_set_material(0, Water.material(surface, true) if Water.is_water(surface) else _material(surface))
+	mesh.surface_set_material(0, Floor.material(surface, _skin, _skin_key, true) if Floor.is_floor(surface) \
+		else (Water.material(surface, true) if Water.is_water(surface) else _material(surface)))
 	side_st.commit(mesh)
 	mesh.surface_set_material(1, _material("wall"))
 	if tube:
@@ -623,6 +629,8 @@ func _trigger(centre: Vector3, size: Vector3, on_enter: Callable) -> void:
 
 
 func _material(key: String) -> Material:
+	if Floor.is_floor(key) and not _skin.is_empty():
+		return Floor.material(key, _skin, _skin_key, false)
 	if Water.is_water(key):
 		return Water.material(key, false)
 	if not _materials.has(key):

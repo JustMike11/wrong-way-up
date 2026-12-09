@@ -145,8 +145,11 @@ per map (normal and hardcore). Post-run stats screen with funny awards
 (Most Caught, Biggest Fall, Team Anchor).
 
 ## Look
-Bright and stylised. The Big Slide: blue and white slide, colourful inflatables, sunny at
-the bottom turning stormy near the summit. Simple characters in swimwear / goggles /
+Bright and stylised. The slide floor has a skin per zone (`scripts/slide/floor.gd`): glossy
+fibreglass panels at the bottom, inflatable vinyl in the middle, worn fibreglass near the
+summit, with water as a clear running film on top. The Big Slide: yellow → orange → pink and
+teal inflatables → weathered navy, colourful props, sunny at the bottom turning stormy near
+the summit. Simple characters in swimwear / goggles /
 armbands; cosmetics later. Each map has its own palette.
 
 ## Build order
@@ -181,6 +184,7 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
 - `scripts/slide/water.gd` + shaders: water surfaces, waterfalls, spray
+- `scripts/slide/floor.gd` + `floor.gdshader`: slide floor skins per zone
 - `scripts/slide/features.gd` things on the slide (bumps, islands, nets, handles, shelves)
 - `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
