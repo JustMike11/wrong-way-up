@@ -425,35 +425,63 @@ def torso():
 
 
 def head():
-    """A big cartoon head with a face: eyes, brows, nose, a grin and ears. Hats, goggles and
-    glasses go on top (build_cosmetics.py)."""
+    """A big cartoon head: brows (MAT-brow, coloured like your hair), a nose and ears. The eyes
+    and mouth are painted (scripts/climber/face_painter.gd, from Ferrymen) onto two thin plates
+    shaped to the face, face_eyes and face_mouth, so you can pick them."""
     sk = skin()
-    white = kit.material("MAT-eye_white", (0.97, 0.97, 0.95), roughness=0.25)
-    black = kit.material("MAT-eye_pupil", (0.03, 0.03, 0.04), roughness=0.1)
     brow = kit.material("MAT-brow", (0.25, 0.15, 0.08), roughness=0.8)
-    mouth = kit.material("MAT-mouth", (0.45, 0.08, 0.1), roughness=0.6)
     kit.fuse([ellipsoid((0, 0, 1.67), (0.155, 0.15, 0.165), sk),
               ellipsoid((0, 0.03, 1.59), (0.13, 0.12, 0.09), sk),
               kit.tube([(0, 0, 1.45), (0, 0.005, 1.56)], 0.072, sk, sides=16)], sk, voxel=0.006, smoothing=8, keep=0.4)
     for x in (-0.052, 0.052):
-        ellipsoid((x, 0.13, 1.69), (0.04, 0.022, 0.048), white, segments=18, rows=9)
-        ellipsoid((x * 0.92, 0.149, 1.685), (0.018, 0.009, 0.022), black, segments=12, rows=6)
-        kit.tube([(x - 0.032 * (1 if x > 0 else -1), 0.128, 1.75), (x + 0.03 * (1 if x > 0 else -1), 0.133, 1.762)],
+        kit.tube([(x - 0.032 * (1 if x > 0 else -1), 0.13, 1.745), (x + 0.03 * (1 if x > 0 else -1), 0.135, 1.757)],
                  0.009, brow, sides=8)
     ellipsoid((0, 0.158, 1.638), (0.03, 0.032, 0.034), sk, segments=14, rows=7)       # nose
-    grin = [(0.055 * math.sin(t), 0.142 + 0.006 * math.cos(t), 1.586 - 0.018 * math.cos(t))
-            for t in [math.pi / 2 * (i / 6 - 1) * 1.0 for i in range(13)]]
-    kit.tube(grin, 0.011, mouth, sides=8)
     for x in (-0.153, 0.153):
         ellipsoid((x, 0.0, 1.66), (0.022, 0.036, 0.048), sk, segments=12, rows=6)     # ears
-    return kit.finish("head")
+    out = [kit.finish("head")]
+    out += face_plates(out[0])
+    return out
 
 
-# --- The skinned body: one smooth skin that bends at shoulders, elbows, hips and knees -------
-# Rest pose: arms out a little (A-pose), legs straight. Bones: Hips, Chest, UpperArm/ForeArm,
-# Thigh/Shin (.L/.R). The game bends them towards where hands and feet should be
-# (scripts/climber/climber_body.gd); hands are separate (HandRig), the head rides on Chest.
-ARM_OUT = 0.6     # A-pose: arm direction (ARM_OUT * side, 0, -1)
+# Where the painted eyes and mouth go: (name, centre x, centre z, width, height). Width:height
+# matches FacePainter's images (eyes 2.6:1, mouth 2:1).
+FACE_PLATES = [("face_eyes", 0.0, 1.695, 0.27, 0.104), ("face_mouth", 0.0, 1.575, 0.15, 0.075)]
+
+
+def face_plates(head_obj):
+    """Thin plates lifted off the front of the head, UV'd flat from the front, for painted faces."""
+    import bmesh
+    out = []
+    for name, cx, cz, w, h in FACE_PLATES:
+        bm = bmesh.new()
+        bm.from_mesh(head_obj.data)
+        x0, z0 = cx - w / 2, cz - h / 2
+        keep = lambda c: c.y > 0.06 and x0 - 0.01 < c.x < x0 + w + 0.01 and z0 - 0.01 < c.z < z0 + h + 0.01
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median())], context="FACES")
+        for v in bm.verts:
+            v.co += v.normal * 0.0025
+        uv = bm.loops.layers.uv.verify()   # the first (only) UV channel: the one the game uses
+        for f in bm.faces:
+            for loop in f.loops:
+                c = loop.vert.co
+                loop[uv].uv = ((c.x - x0) / w, (c.z - z0) / h)
+        mesh = bpy_mesh(name, bm)
+        mat = kit.material("MAT-" + name, (1, 1, 1), roughness=0.5)
+        mesh.data.materials.append(mat)
+        out.append(mesh)
+    return out
+
+
+def bpy_mesh(name, bm):
+    import bpy
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mesh.shade_smooth()
+    return obj
 
 
 def rig_joints():
@@ -754,7 +782,7 @@ def _pose_limb(obj, joint, direction):
 
 def mannequin():
     """Preview only: the whole climber standing, arms a little out (not used by the game)."""
-    objs = [torso(), head()]
+    objs = [torso()] + head()
     for side in (-1, 1):
         sx, hx = SHOULDER[0] * side, HIP[0] * side
         ua = _pose_limb(upper_arm(), (sx, 0, SHOULDER[2]), (0.35 * side, 0.05, -1))

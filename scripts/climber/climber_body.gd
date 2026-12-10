@@ -85,6 +85,26 @@ func _build() -> void:
 	var head := Climber.model("head")
 	if head:
 		_torso.add_child(head)
+		# The painted face (Ferrymen's FacePainter): eyes and mouth on plates shaped to the head.
+		for plate in [["face_eyes", "eyes_" + look.eyes], ["face_mouth", "mouth_" + look.mouth]]:
+			var mi := head.find_child(plate[0], true, false) as MeshInstance3D
+			if mi:
+				var mat := StandardMaterial3D.new()
+				mat.albedo_texture = FacePainter.texture(plate[1])
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				mat.alpha_scissor_threshold = 0.4
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				mat.roughness = 0.6
+				mi.material_override = mat
+	# Hair: gone under a hood; under a hat, what's on top goes (it wouldn't fit), what hangs stays.
+	var hair := Cosmetics.model("hair_" + look.hair) if look.hair != "" and not o.has("hood") else null
+	if hair:
+		_torso.add_child(hair)
+		var hat := Cosmetics.item(look.hat)
+		if look.hat != "" and (hat.get("covers", false) or Cosmetics.HAIR[look.hair].get("tall", false)):
+			for mi in hair.find_children("*", "MeshInstance3D", true, false):
+				if not String(mi.name).ends_with("_hang"):
+					(mi as Node3D).visible = false
 	for id in [look.outfit, o.get("hood", ""), look.hat if not o.has("hood") else "", look.face]:
 		var part := Cosmetics.model(id)
 		if part:

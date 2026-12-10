@@ -229,6 +229,241 @@ def rubber_chicken():
     return kit.finish("rubber_chicken")
 
 
+# --- Hair -------------------------------------------------------------------------
+# On the head (build_climber.head: centre HEAD_C, radii HEAD_R). One colour (MAT-hair, picked
+# in the wardrobe). Styles with hair hanging down build it as a separate hair_<id>_hang node:
+# under a hat the game hides the top and keeps what hangs.
+
+def hair_mat():
+    return m("hair", (0.23, 0.15, 0.09), 0.75)
+
+
+def _hairline(c):
+    """Is this point (on or near the head) where hair grows?"""
+    if c.z > 1.77:
+        return True
+    if c.y > 0.07:
+        return False                      # the face
+    if abs(c.x) > 0.12 and c.y > -0.06:
+        return c.z > 1.71                 # above the ears
+    return c.z > 1.57                     # the back of the head
+
+
+def _scalp(mat, lift, keep=_hairline, extra=()):
+    """The head a little bigger, only where hair grows (plus `extra` blobs fused in)."""
+    shell = ellipsoid(HEAD_C, tuple(r + lift for r in HEAD_R), mat, segments=40, rows=20)
+    parts = [shell] + list(extra)
+    obj = kit.fuse(parts, mat, voxel=0.006, smoothing=6, keep=0.12) if extra else shell
+    import bmesh
+    obj.data.update()
+    bm = bmesh.new()
+    if extra:
+        bm.from_mesh(obj.data)
+        mw = obj.matrix_world
+    else:
+        import bpy
+        dg = bpy.context.evaluated_depsgraph_get()
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
+        mesh.transform(obj.matrix_world)
+        bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+        obj.location = (0, 0, 0)
+        obj.scale = (1, 1, 1)
+        mw = None
+    gone = [f for f in bm.faces if not keep((mw @ f.calc_center_median()) if mw else f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+def _on_head(u, v, lift=0.0):
+    """A point on the head at longitude u (0 = front), latitude v (0 = equator, pi/2 = top)."""
+    return Vector((HEAD_C[0] + (HEAD_R[0] + lift) * math.cos(v) * math.sin(u),
+                   HEAD_C[1] + (HEAD_R[1] + lift) * math.cos(v) * math.cos(u),
+                   HEAD_C[2] + (HEAD_R[2] + lift) * math.sin(v)))
+
+
+def _strand(top, bottom, r0, r1, mat, bead=0.0):
+    """A hanging strand (braid, loc, tail) from `top` to `bottom`, tapering; `bead`: bumpy like a
+    braid."""
+    top, bottom = Vector(top), Vector(bottom)
+    n = max(3, int((bottom - top).length / 0.022))
+    for i in range(n + 1):
+        t = i / n
+        r = r0 + (r1 - r0) * t
+        p = top.lerp(bottom, t) + Vector((0, -0.03 * math.sin(t * math.pi), 0))
+        ellipsoid(tuple(p), (r, r, r * (1.0 + bead)), mat, segments=8, rows=4)
+
+
+def _out(name, hang_builder=None):
+    top = kit.finish("hair_" + name)
+    if hang_builder is None:
+        return top
+    hang_builder()
+    return [top, kit.finish("hair_" + name + "_hang")]
+
+
+def hair_buzz():
+    _scalp(hair_mat(), 0.004)
+    return _out("buzz")
+
+
+def hair_curly():
+    mat = hair_mat()
+    curls = []
+    for k in range(70):   # curls scattered over where hair grows
+        u = k * 2.399963
+        v = math.asin(1 - (k + 0.5) / 70)
+        p = _on_head(u, v, 0.012)
+        if _hairline(p) and v > -0.2:
+            curls.append(ellipsoid(tuple(p), (0.03, 0.03, 0.028), mat, segments=10, rows=5))
+    _scalp(mat, 0.012, extra=curls)
+    return _out("curly")
+
+
+def hair_afro():
+    mat = hair_mat()
+    blobs = [ellipsoid((0, -0.025, 1.75), (0.235, 0.225, 0.215), mat, segments=32, rows=16)]
+    for k in range(40):
+        u = k * 2.399963
+        v = math.asin(1 - (k + 0.5) / 40)
+        d = Vector((math.cos(v) * math.sin(u), math.cos(v) * math.cos(u), math.sin(v)))
+        blobs.append(ellipsoid(tuple(Vector((0, -0.025, 1.75)) + Vector((d.x * 0.22, d.y * 0.21, d.z * 0.2))),
+                               (0.05, 0.05, 0.05), mat, segments=10, rows=5))
+    _scalp(mat, 0.0, keep=lambda c: not (c.y > 0.05 and c.z < 1.775) and c.z > 1.56, extra=blobs)
+    return _out("afro")
+
+
+def hair_puffs():
+    mat = hair_mat()
+    puffs = []
+    for s in (-1, 1):
+        for k in range(14):
+            u = k * 2.399963
+            v = math.asin(1 - (k + 0.5) / 14)
+            d = Vector((math.cos(v) * math.sin(u), math.cos(v) * math.cos(u), math.sin(v)))
+            puffs.append(ellipsoid(tuple(Vector((0.14 * s, -0.03, 1.83)) + d * 0.075), (0.035, 0.035, 0.035), mat,
+                                   segments=10, rows=5))
+        puffs.append(ellipsoid((0.14 * s, -0.03, 1.83), (0.085, 0.085, 0.08), mat, segments=16, rows=8))
+    _scalp(mat, 0.006, extra=puffs)
+    return _out("puffs")
+
+
+def hair_braids():
+    mat = hair_mat()
+    rows = [kit.tube([tuple(_on_head(x * 0.0, v, 0.008) + Vector((x, 0, 0))) for v in
+                      (0.6, 0.9, 1.2, 1.5)] + [tuple(_on_head(math.pi, v, 0.008) + Vector((x, 0, 0))) for v in (1.2, 0.8, 0.3)],
+                     0.012, mat, sides=8) for x in (-0.09, -0.06, -0.03, 0.0, 0.03, 0.06, 0.09)]
+    _scalp(mat, 0.005, extra=rows)
+
+    def hang():
+        for k in range(12):
+            u = math.pi * (0.45 + 1.1 * k / 11)
+            top = _on_head(u, 0.15, 0.01)
+            bottom = top + Vector((math.sin(u) * 0.06, math.cos(u) * 0.05 - 0.02, -0.33))
+            _strand(top, bottom, 0.016, 0.012, mat, bead=0.35)
+    return _out("braids", hang)
+
+
+def hair_locs():
+    mat = hair_mat()
+    roots = [ellipsoid(tuple(_on_head(k * 2.399963, math.asin(1 - (k + 0.5) / 30), 0.01)), (0.026, 0.026, 0.024),
+                       mat, segments=10, rows=5) for k in range(30)
+             if _hairline(_on_head(k * 2.399963, math.asin(1 - (k + 0.5) / 30), 0.01))]
+    _scalp(mat, 0.008, extra=roots)
+
+    def hang():
+        for k in range(10):
+            u = math.pi * (0.4 + 1.2 * k / 9)
+            top = _on_head(u, 0.25, 0.015)
+            bottom = top + Vector((math.sin(u) * 0.08, math.cos(u) * 0.06 - 0.03, -0.26))
+            _strand(top, bottom, 0.026, 0.02, mat)
+    return _out("locs", hang)
+
+
+def hair_bun():
+    mat = hair_mat()
+    bun = [ellipsoid((0, -0.075, 1.86), (0.075, 0.07, 0.065), mat, segments=20, rows=10)]
+    _scalp(mat, 0.008, extra=bun)
+    kit.torus(0.06, 0.012, (0, -0.07, 1.83), m("scrunchie", (0.95, 0.3, 0.55), 0.6), segments=24)
+    return _out("bun")
+
+
+def hair_ponytail():
+    mat = hair_mat()
+    _scalp(mat, 0.008)
+
+    def hang():
+        kit.torus(0.03, 0.01, (0, -0.16, 1.74), m("scrunchie", (0.95, 0.3, 0.55), 0.6), segments=20) \
+            .rotation_euler = (math.pi / 2, 0, 0)
+        blobs = []
+        for i in range(10):
+            t = i / 9
+            blobs.append(ellipsoid((0, -0.17 - 0.06 * math.sin(t * 2.5), 1.73 - 0.28 * t),
+                                   (0.045 - 0.025 * t, 0.04 - 0.02 * t, 0.05), mat, segments=12, rows=6))
+        kit.fuse(blobs, mat, voxel=0.006, smoothing=6, keep=0.2)
+    return _out("ponytail", hang)
+
+
+def _bob_keep(c):
+    return c.z > 1.77 or (c.y < 0.09 and c.z > 1.555)
+
+
+def hair_bob():
+    _scalp(hair_mat(), 0.022, keep=_bob_keep)
+    return _out("bob")
+
+
+def hair_long():
+    mat = hair_mat()
+    _scalp(mat, 0.02, keep=_bob_keep)
+
+    def hang():
+        blobs = []
+        for xi in range(5):
+            x = -0.11 + xi * 0.055
+            for i in range(8):
+                t = i / 7
+                blobs.append(ellipsoid((x * (1.0 + 0.2 * t), -0.1 - 0.04 * t, 1.6 - 0.32 * t), (0.04, 0.035, 0.05),
+                                       mat, segments=10, rows=5))
+        kit.fuse(blobs, mat, voxel=0.006, smoothing=6, keep=0.2)
+    return _out("long", hang)
+
+
+def hair_mohawk():
+    mat = hair_mat()
+    _scalp(mat, 0.003, keep=lambda c: _hairline(c) and abs(c.x) < 0.03 or (_hairline(c) and c.z < 1.0))
+    for k in range(9):
+        v = 0.55 + (math.pi - 1.1) * k / 8      # front, over the top, to the back
+        u = 0.0 if v < math.pi / 2 else math.pi
+        vv = v if v < math.pi / 2 else math.pi - v
+        base = _on_head(u, vv, 0.0)
+        normal = (base - Vector(HEAD_C)).normalized()
+        spike = kit.lathe([(0.0, 0.0), (0.03, 0.0), (0.0, 0.11)], mat, segments=10, smooth=40)
+        spike.scale = (0.5, 1.0, 1.0)
+        spike.rotation_euler = Vector((0, 0, 1)).rotation_difference(normal).to_euler()
+        spike.location = tuple(base)
+    return _out("mohawk")
+
+
+def hair_pigtails():
+    mat = hair_mat()
+    _scalp(mat, 0.008)
+
+    def hang():
+        for s in (-1, 1):
+            blobs = []
+            for i in range(8):
+                t = i / 7
+                blobs.append(ellipsoid((s * (0.16 + 0.09 * t), -0.04, 1.72 - 0.2 * t), (0.04 - 0.015 * t, 0.04, 0.045),
+                                       mat, segments=10, rows=5))
+            kit.fuse(blobs, mat, voxel=0.006, smoothing=6, keep=0.2)
+            kit.torus(0.028, 0.009, (s * 0.165, -0.04, 1.71), m("scrunchie", (0.95, 0.3, 0.55), 0.6), segments=16) \
+                .rotation_euler = (0, math.pi / 2, 0)
+    return _out("pigtails", hang)
+
+
 # --- Faces ------------------------------------------------------------------------
 
 def goggles():
@@ -403,11 +638,12 @@ HOODS = {"banana_suit": "banana_top", "shark_suit": "shark_hood"}
 
 def dressed(look):
     """Build a standing climber wearing look = [outfit, hat, face, arms] (names, "-" = none)."""
-    look = list(look) + ["-"] * (4 - len(look))
-    outfit, hat, face, arms = look[:4]
-    objs = [bc.torso(), bc.head()]
+    look = list(look) + ["-"] * (5 - len(look))
+    outfit, hat, face, arms, hair = look[:5]
+    objs = [bc.torso()] + bc.head()
     g = globals()
-    for name in (outfit, HOODS.get(outfit, "-"), hat if outfit not in HOODS else "-", face):
+    for name in (outfit, HOODS.get(outfit, "-"), hat if outfit not in HOODS else "-", face,
+                 "hair_" + hair if hair != "-" else "-"):
         if name != "-" and name in g and callable(g[name]):
             made = g[name]()
             objs += made if isinstance(made, list) else [made]
@@ -432,6 +668,8 @@ BUILDERS = {n: globals()[n] for n in [
     "bikini", "banana_suit", "banana_top", "shark_suit", "shark_hood", "flamingo_float",
     "swim_cap", "bucket_hat", "propeller_beanie", "crown", "traffic_cone", "viking_helmet", "rubber_chicken",
     "goggles", "heart_shades", "googly_goggles", "disguise_glasses", "snorkel_mask",
+    "hair_buzz", "hair_curly", "hair_afro", "hair_puffs", "hair_braids", "hair_locs", "hair_bun", "hair_ponytail",
+    "hair_bob", "hair_long", "hair_mohawk", "hair_pigtails",
     "armbands", "giant_armbands", "duck_armbands", "prize", "changing_hut",
 ]}
 

@@ -462,6 +462,34 @@ func _look_tests(results: Dictionary, a: Player, b: Player) -> void:
 		print("  missing models: %s" % ", ".join(missing))
 	results["looks: every item is built"] = missing.is_empty()
 
+	# Someone new gets their own look (not a clone), saved; a look survives saving and sending.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
+	var first := Cosmetics.saved_look()
+	var again := Cosmetics.saved_look()
+	var fancy := Cosmetics.clean({"outfit": "rash_vest", "skin": Color("4f2e1d"), "hair": "afro", "eyes": "wide",
+		"colours": {"outfit:Vest": Color("e8c84a"), "nonsense": 3}})
+	Cosmetics.save_look(fancy)
+	var back := Cosmetics.saved_look()
+	results["looks: someone new gets their own look, kept; looks save and clean"] = \
+		Cosmetics.signature(first) == Cosmetics.signature(again) and back.hair == "afro" \
+		and back.skin.is_equal_approx(Color("4f2e1d")) and back.colours.size() == 1 and fancy.colours.has("outfit:Vest")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
+	# Braids under a swim cap: the top of the hair goes, the braids still hang.
+	run.request_look({"outfit": "rash_vest", "hat": "swim_cap", "hair": "braids"}, b)
+	await _frames(2)
+	var tops := 0
+	var hangs := 0
+	for mi in b._body.find_children("hair_braids*", "MeshInstance3D", true, false):
+		if mi.visible:
+			if String(mi.name).ends_with("_hang"):
+				hangs += 1
+			else:
+				tops += 1
+	var eyes := b._body.find_child("face_eyes", true, false) as MeshInstance3D
+	results["looks: hair under a hat (braids hang), a painted face"] = tops == 0 and hangs == 1 \
+		and eyes != null and eyes.material_override != null
+	run.request_look(Cosmetics.DEFAULT_LOOK, b)
+
 	var pz := run.prizes
 	print("  presents: %d (%s)" % [pz.spots.size(), ", ".join(pz.items)])
 	results["looks: presents on the course, the crown at the summit"] = pz.spots.size() >= 4 and pz.items.back() == "crown"

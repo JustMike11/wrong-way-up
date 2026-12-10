@@ -352,3 +352,18 @@
   you lie limp on your back feet first; eases back upright after.
 - Tests: maptest, selftest (+ carried mate lies flat along you, knocked = floppy and tumbling,
   then upright) PASS.
+
+## 2026-12-10 — 0.18 Ferrymen's customisation: skin, hair, faces, colours
+- Ported from Ferrymen: the Look fields and palettes (10 skins, 12 hair colours, 16 clothes
+  colours), FacePainter (copied, credited), the wardrobe layout (pickers, swatches, Randomise,
+  Done) and a random look for someone new. Its character pack's models don't fit our skeleton,
+  so hairstyles are built here (build_cosmetics.py hair_*: 12 styles; hanging parts are
+  separate *_hang nodes so they stay under a hat).
+- Head: modelled eyes / mouth replaced by face_eyes / face_mouth plates lifted off the head and
+  UV'd from the front (first UV channel, or the game never sees them); brows take the hair
+  colour.
+- Look = items + skin, hair, hair_colour, eyes, mouth, colours ("outfit:Vest", "hat:Band"...);
+  clean() checks everything (saved or received), save_look stores colours as html.
+  paint() recolours MAT-skin / MAT-hair / MAT-brow and each item's part materials.
+- Tests: selftest + someone new gets their own look (kept), looks save and clean, braids hang
+  under a swim cap, painted face on; maptest and net test PASS.

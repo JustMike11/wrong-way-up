@@ -193,8 +193,16 @@ toast). Swap at the changing hut by the start pool.
   own random numbers: the top of each route's steep shortcut, blind roller valleys, up to 2 a
   zone, and the crown at the summit. Everyone can get each once. Who found what is a host
   decision (`request_find` → `_ev_found`), in `state_text`.
-- **Changing hut**: stand in it, E: the wardrobe (you in a turning mirror, arrows per slot,
-  "Found 5 of 23", locked ones as ???). Looks are host-agreed (`request_look` → `_ev_look`),
+- **Who you are** (ported from Ferrymen's Look / WardrobeMenu / FacePainter): 10 skin tones
+  light to deep, 12 hairstyles built for our heads (buzz, curls, afro, afro puffs, box braids,
+  locs, top bun, ponytail, bob, long, mohawk, pigtails, or bald) in 12 hair colours (brows
+  follow), painted eyes (5) and mouths (5) on plates shaped to the face, and your own colour
+  for every part of what you wear (16 clothes colours, or "as it comes"). All free. Someone
+  new gets a random look (skin, hair, face), so a lobby is never a row of clones. Under a
+  covering hat the top of your hair goes and what hangs stays; tall hair hides under any hat.
+- **Changing hut**: stand in it, E: the wardrobe, Ferrymen's layout (a panel of ◀ ▶ pickers and
+  swatch rows, Randomise, Done) beside you in a turning mirror; "Found 5 of 23", locked ones
+  as ???. Looks are host-agreed (`request_look` → `_ev_look`),
   in `state_text`, sent with the lobby roster, and saved on your machine
   (`user://wardrobe.cfg`; tests use their own file). Catalogue: `scripts/climber/cosmetics.gd`.
 - Later: more items, colours and patterns, a wardrobe in the lobby, Steam Cloud saves,
