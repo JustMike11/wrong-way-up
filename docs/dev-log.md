@@ -188,3 +188,14 @@
 - Fixes found on screenshots: hands crossed (a line's axis can run either way: each hand now
   takes the point on its own side of the view); the right hand built mirrored in Blender had a
   1 m palm (matrix_world read before the view layer updated: update first).
+
+## 2026-12-10 — 0.9.1 Arms: right way round, with weight
+- Playtest: arms the wrong way round, janky, "fake arms attached to you".
+- Ferrymen's hand data is a RIGHT hand; we'd used it as the left. Renamed: hand_open_r /
+  hand_grip_r (the data as is) and *_l (mirrored in Blender). Thumbs now point in.
+- FirstPersonArms is no longer bolted to the camera: a top-level node that follows the eye's
+  position and swings round after its rotation (TURN_LAG). Hands trail movement (WEIGHT), bounce
+  on landing (spring, sub-stepped: a slow frame blew it up and threw the hands behind your
+  head), sway walking, breathe standing, come up open (palms forward) whenever E is held,
+  palms out when flailing. Shoulders further out / back so the arms don't fill the corners.
+- `--armshots=DIR` (scripts/tests/arm_shots.gd): six first-person pose screenshots in ~1 min.

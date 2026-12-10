@@ -8,8 +8,9 @@ so the game can point it at the next joint and stretch it to length.
 
 The hand is Ferrymen's chunky cartoon hand (proportions from its tools/blender/hands.py),
 rebuilt here without a skeleton as two fixed poses, open and gripping. Hand space: wrist at the
-origin, fingers along Godot +Z (Blender -Y), back of the hand up (Godot +Y), thumb to the left
-for a RIGHT hand. The game mirrors it for the left.
+origin, fingers along Godot +Z (Blender -Y), back of the hand up (Godot +Y). Ferrymen's data is
+a RIGHT hand (thumb on +X, which is your left when the fingers point away from you); the left
+hands are built as its mirror image.
 
 Materials named MAT-tint_* are recoloured per player in the game (rash vest, swim cap).
 """
@@ -74,7 +75,7 @@ def chain(root, way, curl_axis, lengths, radii, curls, mat):
     return pts
 
 
-def hand(name, finger_curl, thumb_curl, spread=1.0, right=False):
+def hand(name, finger_curl, thumb_curl, spread=1.0, left=False):
     mat = skin()
     # Palm: a rounded slab from the wrist to over the knuckles, and the wrist.
     ellipsoid((0, -PALM_END * S * 0.55, 0), (PALM_HALF_WIDE * S * 1.05, PALM_END * S * 0.62, PALM_HALF_THICK * S * 1.1), mat,
@@ -92,8 +93,8 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, right=False):
     way = to_ours(THUMB_WAY).normalized()
     curl_axis = way.cross(Vector((0, 0, -1))).normalized()
     chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S, THUMB_RADII[2] * S], thumb_curl, mat)
-    if right:
-        # The right hand is the mirror image (built mirrored, rather than mirrored in the game,
+    if left:
+        # The left hand is the mirror image (built mirrored, rather than mirrored in the game,
         # where a negative scale renders it inside out). finish() flips the normals back.
         import bpy
         bpy.context.view_layer.update()   # parts' matrix_world must include their scale first
@@ -107,20 +108,20 @@ OPEN = ((10, 12, 8), (5, 10, 10), 1.15)      # reaching: fingers out, a little s
 GRIP = ((75, 85, 60), (25, 45, 40), 1.0)      # holding on: fingers hooked right round
 
 
-def hand_open():
-    return hand("hand_open", *OPEN)
-
-
-def hand_grip():
-    return hand("hand_grip", *GRIP)
-
-
 def hand_open_r():
-    return hand("hand_open_r", *OPEN, right=True)
+    return hand("hand_open_r", *OPEN)
 
 
 def hand_grip_r():
-    return hand("hand_grip_r", *GRIP, right=True)
+    return hand("hand_grip_r", *GRIP)
+
+
+def hand_open_l():
+    return hand("hand_open_l", *OPEN, left=True)
+
+
+def hand_grip_l():
+    return hand("hand_grip_l", *GRIP, left=True)
 
 
 def limb(name, length, r_top, r_mid, r_end, bands=()):
@@ -199,10 +200,10 @@ def body():
 
 
 BUILDERS = {
-    "hand_open": hand_open,
-    "hand_grip": hand_grip,
     "hand_open_r": hand_open_r,
     "hand_grip_r": hand_grip_r,
+    "hand_open_l": hand_open_l,
+    "hand_grip_l": hand_grip_l,
     "upper_arm": upper_arm,
     "forearm": forearm,
     "thigh": thigh,

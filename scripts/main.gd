@@ -52,6 +52,10 @@ func _ready() -> void:
 		Net.start_run({"map": String(args.get("map", Maps.DEFAULT)), "seed": int(args.get("seed", 0))})
 		if args.has("stepprobe"):
 			add_child(StepProbe.new())
+		if args.has("armshots"):
+			var a := ArmShots.new()
+			a.out_dir = String(args["armshots"]) if args["armshots"] is String else "/tmp/arms"
+			add_child(a)
 	else:
 		_show_menu()
 
@@ -90,7 +94,8 @@ func _clear() -> void:
 ## including on high-DPI screens where a 1600x900-pixel window is tiny. Tests and the
 ## screenshot tour keep the fixed size.
 func _fit_window() -> void:
-	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest"):
+	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest") \
+			or args.has("armshots"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 

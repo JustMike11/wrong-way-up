@@ -30,12 +30,12 @@ static func no_shadows(root: Node) -> void:
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Two hand models (open, grip) under `parent`: hand_open / hand_grip are left hands (thumb
-## on +X, back of the hand up), *_r their mirror images. Returns [open, grip].
+## Two hand models (open, grip) under `parent`, for the right or left hand: fingers along +Z,
+## back of the hand +Y. Returns [open, grip].
 static func hands(parent: Node3D, right: bool) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for n in ["hand_open", "hand_grip"]:
-		var h := model(n + ("_r" if right else ""))
+		var h := model(n + ("_r" if right else "_l"))
 		if h == null:
 			h = Node3D.new()
 		parent.add_child(h)

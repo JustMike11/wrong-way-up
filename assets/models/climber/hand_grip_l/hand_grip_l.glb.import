@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ca62x5itn85gu"
-path="res://.godot/imported/hand_open.glb-b0fc1f2d5b09511d8007e81eff9411e5.scn"
+uid="uid://cqurnxr7ciraa"
+path="res://.godot/imported/hand_grip_l.glb-e8c7e802bfa183a94528da2a517a6fbb.scn"
 
 [deps]
 
-source_file="res://assets/models/climber/hand_open/hand_open.glb"
-dest_files=["res://.godot/imported/hand_open.glb-b0fc1f2d5b09511d8007e81eff9411e5.scn"]
+source_file="res://assets/models/climber/hand_grip_l/hand_grip_l.glb"
+dest_files=["res://.godot/imported/hand_grip_l.glb-e8c7e802bfa183a94528da2a517a6fbb.scn"]
 
 [params]
 

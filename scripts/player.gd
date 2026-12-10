@@ -155,7 +155,7 @@ func _ready() -> void:
 		camera.fov = 80
 		add_child(camera)
 		camera.current = true
-		camera.add_child(FirstPersonArms.new(self))
+		add_child(FirstPersonArms.new(self))   # follows the camera itself (top level, trailing)
 	else:
 		_make_body()
 
