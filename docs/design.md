@@ -52,6 +52,8 @@ different giant slide.
 **Normal (default): no lives.**
 - A fall never takes you below the last camp. Camps are long flat landings that stop a
   slide, and anyone who falls off the course respawns at the team's last camp.
+- **Falling off the edge** (planned): open edges where you can be knocked or slide off the
+  slide into the sky, then reset to the last checkpoint.
 - **Rescue**: teammates above can wait on a ledge, throw a rope, or haul you up.
 - **Exhausted**: grip at zero while holding on = you go limp for a few seconds.
   A teammate can grab you or drag you to a ledge; otherwise you slide. No death.
@@ -71,6 +73,7 @@ to the bottom. Rarer items. Whole team at the bottom = run over. Separate leader
 | **Catch** | Hold grab as someone slides past: you hold them (they don't need grip). Can drag you down too |
 | **Carry / drag** | Move an exhausted teammate to a ledge to recover |
 | **Rope throw** | With a rope item, anchor at the top and let others climb it |
+| **Throw** (planned) | Grab a teammate on flat ground and throw them, or throw beach balls and props at friends. Just for fun (and sometimes up a step) |
 
 Most sections are designed to need at least 2 players.
 
@@ -123,8 +126,10 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
 Total Wipeout style, all timed by the host-synced run clock (`scripts/slide/hazards.gd`):
 - ✅ **Big red balls**: bounce across giant balls over a splash pool; fall in, climb out, retry
 - ✅ **Sweeper**: spinning padded arm on a raised arena over a moat
-- Punch wall (gloves out of the side walls), wrecking balls (Flumes), spinning platforms,
-  foam / slime cannons, timed sprinklers, rolling rubber rings, wave surges, wind gusts
+- ✅ **Punch wall**: boxing gloves on springs punch out of both walls on a beat
+- ✅ **Foam cannons**: two cannons at the top of a long ramp bowl foam balls diagonally down
+- Wrecking balls (Flumes), spinning platforms, slime cannons, timed sprinklers, rolling rubber
+  rings, wave surges, wind gusts
 Zones: Kiddie Pool big balls · Sprinkler Fields foam cannons + punch wall · Flumes wrecking
 balls · Slime Works spinning platforms + slime cannons · Storm Summit sweeper + waves.
 
@@ -195,8 +200,8 @@ armbands; cosmetics later. Each map has its own palette.
    desync checker, two-process net test. Blender model kit copied in (models come at step 8)
 5. Items and hazards. ✅ First pass: wider zones, `wide` / `pinch` pieces, things on the slide
    (bumps, grip islands, cargo nets, handles, side shelves) with Blender models. Still to do:
-   moving hazards. ✅ Big red balls + sweeper (host-clock timed). Still to do: punch wall,
-   wrecking balls, spinning platforms, cannons, sprinklers, wave surges, items
+   moving hazards. ✅ Big red balls, sweeper, punch wall, foam cannons (host-clock timed).
+   Still to do: wrecking balls, spinning platforms, slime cannons, sprinklers, waves, items
 6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
    tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes
 6b. ✅ Ferrymen water (foam streaks, ripples, waterfall sheets on wet steps) and first

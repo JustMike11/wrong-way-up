@@ -11,6 +11,8 @@ extends Node3D
 ##   balls     Total Wipeout's big red balls: bounce across three of them over a sunken splash
 ##             pool to a high ledge. Fall in and you climb back out and try again
 ##   sweeper   a raised arena over a splash moat with a spinning arm (Hazards): jump it
+##   punch     a ramp with boxing gloves punching out of both walls on a beat (Hazards)
+##   cannon    a long ramp with foam cannons at the top bowling foam balls down it (Hazards)
 ## Plain ramps get things on them too (bumps, grip islands, nets, handles, shelves: Features).
 ## Rest ledges between pieces, a camp (checkpoint) at the end of each zone, the summit at
 ## the top. Ramps are U-shaped troughs; `tube` zones get a roof; turns are smooth swept
@@ -101,6 +103,10 @@ func build(p_map: MapDef, seed_value: int) -> void:
 					_step(zi, zone)
 				"split":
 					_split(zi, zone)
+				"punch":
+					_punch(zi, zone)
+				"cannon":
+					_cannon(zi, zone)
 				"balls":
 					_balls(zi, zone) if not zone.tube else _straight(zi, zone)
 				"sweeper":
@@ -590,6 +596,53 @@ func _sweeper(zi: int, zone: ZoneDef) -> void:
 	})
 	wipeouts.append({"kind": "sweeper", "zone": zi, "centre": centre, "fwd": fwd, "arena_w": arena_w, "hazard": hazards.list.size() - 1})
 	_p = start + fwd * length
+
+
+## Punch wall: a wet ramp with boxing gloves in both side walls, punching across on a beat,
+## left and right in turn. Dash past between punches.
+func _punch(zi: int, zone: ZoneDef) -> void:
+	var length := rng.randf_range(14.0, 18.0)
+	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, lerpf(zone.slope_deg.x, zone.slope_deg.y, 0.5)))
+	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, "wet", false, 0.0, 0.0, "punch")
+	var a: Vector3 = seg.a
+	var e: Vector3 = seg.b
+	var f := (e - a).normalized()
+	var r: Vector3 = seg.right
+	var n: Vector3 = seg.normal
+	var period := rng.randf_range(2.2, 2.8)
+	var count := int(length / 3.4)
+	var base := rng.randf() * period
+	for k in count:
+		var side := 1.0 if k % 2 == 0 else -1.0
+		var mount := a + f * (2.0 + k * 3.4) + r * side * (zone.width / 2) + n * 0.85
+		hazards.add_punch(mount, -r * side, -f, zone.width * 0.45, period, base + k * period * 0.5)
+	_p = seg.b
+	_end_lip(zi, zone, seg)
+
+
+## Foam cannons: a long ramp with a cannon either side at the top, each bowling foam balls down
+## its own lane on its own beat. Dodge across between lanes.
+func _cannon(zi: int, zone: ZoneDef) -> void:
+	var length := rng.randf_range(18.0, 24.0)
+	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, zone.slope_deg.y))
+	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, "wet", false,
+		0.0, 0.0, "cannon")
+	var a: Vector3 = seg.a
+	var e: Vector3 = seg.b
+	var f := (e - a).normalized()
+	var r: Vector3 = seg.right
+	var n: Vector3 = seg.normal
+	var period := rng.randf_range(3.0, 3.8)
+	var base := rng.randf() * period
+	for side: float in [-1.0, 1.0]:
+		# At the top corners, aimed down and across: the two lanes cross mid-ramp.
+		var muzzle := e - f * 1.6 + r * side * (zone.width / 2 - 0.9) + n * 0.9
+		var run := length - 2.5
+		var across := (zone.width - 2.4) / run
+		var dir := (-f - r * side * across).normalized()
+		hazards.add_cannon(muzzle, dir, run, 10.0, period, base + (0.5 if side > 0 else 0.0) * period)
+	_p = seg.b
+	_end_lip(zi, zone, seg)
 
 
 # --- Building blocks --------------------------------------------------------

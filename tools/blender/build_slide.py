@@ -17,6 +17,7 @@ import kit  # noqa: E402  (imports bpy first)
 from build_park import vinyl, paint, ellipsoid, RED, WHITE, YELLOW, ORANGE, BLUE, GREEN, TEAL, PINK  # noqa: E402
 
 import textures as tex  # noqa: E402
+from mathutils import Vector  # noqa: E402
 
 
 def bump():
@@ -147,6 +148,77 @@ def sweeper_hub():
     return kit.finish("sweeper_hub")
 
 
+def boxing_glove():
+    """A big red boxing glove punching along Godot +Z (Blender -Y), its cuff at the origin."""
+    red = vinyl("glove_red", (0.85, 0.06, 0.05))
+    white = vinyl("glove_white", WHITE)
+    # Cuff (white) then the fist: a fat rounded mitt with the thumb along the top.
+    kit.lathe([(0.0, 0.0), (0.16, 0.0), (0.17, 0.06), (0.15, 0.14), (0.0, 0.14)], white, segments=28, smooth=50
+              ).rotation_euler = (math.pi / 2, 0, 0)
+    ellipsoid((0, -0.36, 0.0), (0.27, 0.3, 0.25), red, segments=32, rows=16)
+    ellipsoid((0.0, -0.5, 0.02), (0.24, 0.18, 0.22), red, segments=28, rows=14)
+    ellipsoid((0.17, -0.33, 0.12), (0.08, 0.2, 0.09), red, segments=16, rows=8)
+    kit.torus(0.165, 0.02, (0, -0.15, 0), white, segments=32).rotation_euler = (math.pi / 2, 0, 0)
+    return kit.finish("boxing_glove")
+
+
+def punch_spring():
+    """A chunky coil spring along Godot +Z, 1 m long (the game stretches it as the glove goes)."""
+    steel = kit.steel()
+    pts = []
+    turns, steps = 7, 140
+    for i in range(steps + 1):
+        a = 2 * math.pi * turns * i / steps
+        pts.append((0.1 * math.cos(a), -1.0 * i / steps, 0.1 * math.sin(a)))
+    kit.tube(pts, 0.022, steel, sides=8, smooth=60)
+    return kit.finish("punch_spring")
+
+
+def punch_mount():
+    """The round hazard-striped plate in the wall the glove comes out of, facing Godot +Z."""
+    yellow = paint("mount_yellow", YELLOW, 0.4)
+    dark = paint("mount_dark", (0.08, 0.08, 0.1), 0.5)
+    kit.lathe([(0.0, 0.0), (0.42, 0.0), (0.42, 0.06), (0.36, 0.09), (0.0, 0.09)], yellow, segments=40
+              ).rotation_euler = (math.pi / 2, 0, 0)
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        kit.box((0.07, 0.02, 0.14), (0.29 * math.cos(a), -0.095, 0.29 * math.sin(a)), dark, bevel=0.005,
+                rot=(0, a + math.pi / 4, 0))
+    kit.lathe([(0.0, 0.0), (0.2, 0.0), (0.2, 0.1), (0.0, 0.1)], dark, segments=28).rotation_euler = (math.pi / 2, 0, 0)
+    return kit.finish("punch_mount")
+
+
+def foam_cannon():
+    """A chunky toy-like foam cannon firing along Godot +Z: barrel ending at the origin (the
+    muzzle), on a little turret base."""
+    teal = vinyl("cannon_teal", TEAL)
+    white = vinyl("cannon_white", WHITE)
+    yellow = vinyl("cannon_yellow", YELLOW)
+    barrel = kit.lathe([(0.0, 0.0), (0.3, 0.0), (0.34, 0.08), (0.3, 0.2), (0.32, 1.2), (0.36, 1.3), (0.0, 1.3)], teal,
+                       segments=32, smooth=40)
+    barrel.rotation_euler = (-math.pi / 2, 0, 0)    # lathe +Z -> Blender +Y (Godot -Z, behind the muzzle)
+    kit.torus(0.3, 0.05, (0, 0.02, 0), white, segments=32).rotation_euler = (math.pi / 2, 0, 0)
+    kit.torus(0.31, 0.04, (0, 0.6, 0), yellow, segments=32).rotation_euler = (math.pi / 2, 0, 0)
+    ellipsoid((0, 1.25, 0), (0.42, 0.3, 0.42), teal)
+    kit.tube([(0, 1.0, -0.2), (0, 1.0, -0.9)], 0.12, kit.steel(), sides=12)
+    kit.cylinder(0.45, 0.12, (0, 1.0, -0.94), yellow, segments=32)
+    return kit.finish("foam_cannon")
+
+
+def foam_ball():
+    """A big lumpy ball of foam, radius ~0.8, centred on the origin."""
+    foam = kit.material("MAT-foam", (0.97, 0.98, 1.0), roughness=0.95)
+    ellipsoid((0, 0, 0), (0.72, 0.72, 0.72), foam, segments=24, rows=12)
+    import random
+    rnd = random.Random(5)
+    for _ in range(14):
+        d = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))).normalized()
+        r = rnd.uniform(0.2, 0.34)
+        ellipsoid(tuple(d * 0.6), (r, r, r), foam, segments=14, rows=7)
+    from build_climber import fuse
+    return fuse(kit.finish("foam_ball"), voxel=0.03, smooth=6, tris=1600)
+
+
 BUILDERS = {
     "bump": bump,
     "grip_mat": grip_mat,
@@ -157,6 +229,11 @@ BUILDERS = {
     "ball_post": ball_post,
     "sweeper_arm": sweeper_arm,
     "sweeper_hub": sweeper_hub,
+    "boxing_glove": boxing_glove,
+    "punch_spring": punch_spring,
+    "punch_mount": punch_mount,
+    "foam_cannon": foam_cannon,
+    "foam_ball": foam_ball,
 }
 
 if __name__ == "__main__":

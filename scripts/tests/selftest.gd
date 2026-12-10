@@ -254,6 +254,7 @@ func _selftest() -> void:
 
 	# 12. Dive lunges you up the slope.
 	_place(seg, 0.3)
+	player.grip = Player.MAX_GRIP
 	await _frames(5)
 	var up_dir: Vector3 = (seg.b - seg.a).normalized()
 	var a0: Vector3 = seg.a
@@ -416,6 +417,33 @@ func _wipeout_tests(results: Dictionary) -> void:
 				low = minf(low, player.global_position.y)
 			print("  sweeper: knocks %d, lowest %.2f m below the arena, speed %.2f rev/s" % [player.knocks - k0, c.y - low, h.speed])
 			results["sweeper knocks you into the moat"] = player.knocks > k0 and low < c.y - 0.8
+	# Punch wall and foam cannons: stand in the way and wait a beat.
+	var kinds_h := slide.hazards.list.map(func(h): return h.kind)
+	print("  hazards: %s" % ", ".join(kinds_h))
+	for h in slide.hazards.list:
+		if h.kind == "punch" and not results.has("punch wall knocks you"):
+			var floor_at: Vector3 = Vector3(h.centre) - Vector3.UP * 0.85 + Vector3(h.inward) * 1.0
+			_place_at(floor_at + Vector3.UP * 0.3)
+			var k0 := player.knocks
+			for i in int(float(h.period) * 60.0 * 1.5) + 30:
+				await get_tree().physics_frame
+				if player.knocks == k0 and i % 20 == 0:
+					_place_at(floor_at + Vector3.UP * 0.3)   # don't let them slide out of the way
+				if player.knocks > k0:
+					break
+			results["punch wall knocks you"] = player.knocks > k0
+		if h.kind == "cannon" and not results.has("foam ball bowls you over"):
+			var at: Vector3 = Vector3(h.centre) + Vector3(h.dir) * float(h.length) * 0.3 - Vector3.UP * 0.6
+			_place_at(at)
+			var k1 := player.knocks
+			for i in int(float(h.period) * 60.0 * 1.5) + 30:
+				await get_tree().physics_frame
+				# Keep them standing in the lane (they'd slide off it otherwise).
+				if player.knocks == k1 and i % 30 == 0:
+					_place_at(at)
+				if player.knocks > k1:
+					break
+			results["foam ball bowls you over"] = player.knocks > k1
 	run.team_camp = -1
 	run.progress[1] = -1
 
@@ -504,8 +532,8 @@ func _find_segment(surface: String) -> Dictionary:
 	var best_len := 0.0
 	for s in slide.segments:
 		var length: float = s.a.distance_to(s.b)
-		if not s.get("features", []).is_empty() or s.kind in ["wide", "pinch"]:
-			continue   # keep scripted checks off bumps and nets
+		if not s.get("features", []).is_empty() or s.kind in ["wide", "pinch", "punch", "cannon", "balls", "sweeper"]:
+			continue   # keep scripted checks off bumps, nets and hazards
 		if s.surface == surface and length >= 10.0:
 			return s
 		if not (s.surface in ["pad", "slime"]) and length > best_len:

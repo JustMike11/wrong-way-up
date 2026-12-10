@@ -52,6 +52,10 @@ func _ready() -> void:
 		Net.start_run({"map": String(args.get("map", Maps.DEFAULT)), "seed": int(args.get("seed", 0))})
 		if args.has("stepprobe"):
 			add_child(StepProbe.new())
+		if args.has("hazardshots"):
+			var hs := HazardShots.new()
+			hs.out_dir = String(args["hazardshots"]) if args["hazardshots"] is String else "/tmp/hazards"
+			add_child(hs)
 		if args.has("armshots"):
 			var a := ArmShots.new()
 			a.out_dir = String(args["armshots"]) if args["armshots"] is String else "/tmp/arms"
@@ -95,7 +99,7 @@ func _clear() -> void:
 ## screenshot tour keep the fixed size.
 func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest") \
-			or args.has("armshots"):
+			or args.has("armshots") or args.has("hazardshots"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 

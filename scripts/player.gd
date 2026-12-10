@@ -253,6 +253,8 @@ func teleport(pos: Vector3) -> void:
 	hanging_player = null
 	_held = false
 	bracing = false
+	_climbed = null        # a new place: any line is fair game again
+	_slip_timer = 0.0      # and fresh footing
 
 
 func reset_intent() -> void:

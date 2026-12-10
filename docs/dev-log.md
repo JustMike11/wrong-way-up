@@ -236,3 +236,17 @@
   a second finger for skin that sits between two, like the thumb web) may move it, and are
   smoothed over the surface 8 times; the rig mesh gets more smoothing (22) and 7k tris; knuckle
   bends a little less (70 / 90 / 60°).
+
+## 2026-12-10 — 0.11 Punch wall and foam cannons (moving hazards, part 2)
+- `punch` piece: a wet ramp with boxing gloves on springs in both walls, punching 45% of the way
+  across in turn on a beat (wind-up, shoot, hold, pull back). Hits while shooting knock you
+  across and down. `cannon` piece: a long ramp with a foam cannon at each top corner, bowling
+  foam balls diagonally down (the lanes cross), on offset beats; solid base. Both pure
+  functions of the run clock (Hazards.punch_out / cannon_ball), in the desync signature.
+- Sprinkler Fields gets punch 2 / cannon 2 (sweeper down to 1); Storm Summit punch 1.
+- Models (build_slide.py): boxing_glove, punch_spring (stretched), punch_mount, foam_cannon,
+  foam_ball (lumps fused into one blob).
+- Fixes found by the tests: a teleport now clears the "just climbed this line" lockout and the
+  footing timer (a respawned climber could slide instantly); test segments avoid hazard pieces.
+- `--hazardshots=DIR`: the first of each hazard caught mid-action, in ~1 min.
+- Tests: maptest, selftest (+ punch knocks you, foam ball bowls you over), net test PASS.
