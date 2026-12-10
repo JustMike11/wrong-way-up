@@ -41,10 +41,10 @@ different giant slide.
 - **Surfaces** are how slippery the slide is: wet (the slide), ice (faster), slime (nothing to
   hold: slide only), grip pads (footing). No wet / dry meter.
 - **Moves**: walk / scramble, jump, dive, grab, brace, let go, slide on purpose.
-- **First person like PEAK:** you see your arms (long rash-vest sleeves) and chunky rubber grip
-  gloves in your colour reach for holds, grip ridges and ledges, paw at the slide, flail when
-  you slip. Hanging, your view drops below your hands. Later: a rigged hand whose fingers curl
-  smoothly round what they hold.
+- **First person like PEAK:** you see your arms (long rash-vest sleeves) and bare cartoon hands
+  (rigged like Ferrymen's: fingers curl smoothly, a grab ripples shut) reach for holds, grip
+  ridges and ledges, paw at the slide, flail when you slip. Hanging, your view drops below
+  your hands.
 - Teammates are cartoon swimmers (rash vest and swim cap in their colour, goggles) whose limbs
   follow what they're doing. Later: a floppier active ragdoll for wipeouts.
 
@@ -151,6 +151,22 @@ Ported from Exhibit A (which came from Ferrymen):
 - **Test:** `--nettest-host` + `--nettest-join=127.0.0.1` (two processes): lobby, run start,
   movement both ways, a client camp request, team camp, no desyncs, and a forced desync caught.
 
+## Cosmetics (planned, R.V. There Yet? style)
+Find and unlock looks on the climb, then wear them in the lobby.
+- **What:** swim caps, hats (bucket hat, captain's cap, propeller beanie, crown), goggles and
+  glasses (snorkel mask, heart sunglasses, swim goggles), outfits (rash vests, wetsuits,
+  inflatable costumes), gloves (grip gloves already built), armbands and rubber rings to wear,
+  colours and patterns.
+- **Finding them:** hidden off the main line (behind a bump, on a high shelf, at the end of a
+  side chute, under the big balls), a summit chest per map, rarer ones for hardcore and for
+  stunts (longest slide survived, catching three teammates). Whoever grabs one unlocks it for
+  themselves; the whole team sees a toast.
+- **Wearing them:** a changing hut by the start pool (E, with a mirror), like Ferrymen's
+  changing room. Unlocks saved on your machine (Steam Cloud later); everyone sees your look
+  (sent with the roster).
+- **Tech:** each item a Blender build script in `tools/blender/` with a socket (head, face,
+  hands, body), a catalogue file (id, slot, how to unlock), Ferrymen's catalogue.json as the model.
+
 ## Run scoring
 Time to summit, number of slide-backs, longest fall, items used. Daily seed leaderboard
 per map (normal and hardcore). Post-run stats screen with funny awards
@@ -187,7 +203,8 @@ armbands; cosmetics later. Each map has its own palette.
    Blender prop set (`tools/blender/build_park.py`, 9 water-park props) dressing pools,
    camps, summit and sky
 7. Hardcore mode, second real map (Frozen Flume)
-7b. ✅ First-person arms and hands, cartoon climber bodies for teammates
+7b. ✅ First-person arms and rigged hands, cartoon climber bodies for teammates
+7c. Cosmetics: hats, glasses, outfits found on the climb, changing hut at the start
 8. Art pass, audio, menus, stats screen, Steam page
 
 ## Code map
@@ -204,7 +221,8 @@ armbands; cosmetics later. Each map has its own palette.
 - `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
 - `scripts/player.gd` climber: grip, footing vs sliding, grabbing, knocks, network sync
-- `scripts/climber/` Limb (two-joint solver), FirstPersonArms, ClimberBody, Climber helpers
+- `scripts/climber/` Limb (two-joint solver), HandRig (curling fingers), FirstPersonArms,
+  ClimberBody, Climber helpers
 - `tools/blender/build_climber.py` hands, limb segments, body → `assets/models/climber/`
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, state)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces

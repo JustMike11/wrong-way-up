@@ -11,7 +11,7 @@ var p: Player
 var _torso: Node3D
 var _arms: Array[Limb] = []
 var _legs: Array[Limb] = []
-var _hands: Array = []
+var _hands: Array[HandRig] = []
 var _phase := 0.0
 var _t := 0.0
 var _last_pos := Vector3.INF
@@ -32,7 +32,9 @@ func _ready() -> void:
 		arm.position = Vector3(SHOULDER.x * side, SHOULDER.y, SHOULDER.z)
 		add_child(arm)
 		_arms.append(arm)
-		_hands.append(Climber.hands(arm.end, side > 0))
+		var h := HandRig.make(side > 0)
+		arm.end.add_child(h)
+		_hands.append(h)
 		var leg := Limb.make("thigh", "shin", 0.42, 0.42, 0.42, 0.42)
 		leg.position = Vector3(HIP.x * side, HIP.y, HIP.z)
 		add_child(leg)
@@ -85,7 +87,7 @@ func pose(f: int, delta: float) -> void:
 		var hand_fwd := (hands[i] - _arms[i].position).normalized()
 		_arms[i].solve(hands[i], Vector3(side * 0.6, -0.5, 0.6), Limb._along(hand_fwd, Vector3(0, 0, 1)))
 		_legs[i].solve(feet[i], Vector3(side * 0.1, 0.0, -1.0), Basis.IDENTITY)
-		Climber.set_grip(_hands[i], grip)
+		_hands[i].pose(0.8 if grip else 0.3)
 
 
 ## Before the Blender models are built: a capsule torso and a head.

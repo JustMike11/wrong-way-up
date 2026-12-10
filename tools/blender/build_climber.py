@@ -57,7 +57,10 @@ def skin():
     return kit.material("MAT-skin", SKIN, roughness=0.6)
 
 
-def chain(root, way, curl_axis, lengths, radii, curls, mat):
+JOINTS = {}     # the last hand() call's finger joints: name -> [points], for rigging
+
+
+def chain(root, way, curl_axis, lengths, radii, curls, mat, name=None):
     """A finger: segments from `root` along `way`, each joint bent by curls[i] (degrees) about
     `curl_axis`, as tapered tubes with round knuckles."""
     at = Vector(root)
@@ -71,6 +74,8 @@ def chain(root, way, curl_axis, lengths, radii, curls, mat):
     r0, r1 = r0 * 1.12, r1 * 1.12   # smoothing (see fuse) slims them a touch
     rs = [r0 + (r1 - r0) * i / (len(pts) - 1) for i in range(len(pts))]
     kit.tube(pts, rs, mat, sides=10, smooth=70)
+    if name:
+        JOINTS[name] = [q.copy() for q in pts]
     for p, r in zip(pts, rs):
         ellipsoid(tuple(p), (r, r, r), mat, segments=12, rows=6)
     return pts
@@ -89,14 +94,16 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=Non
         k = to_ours(knuckle)
         k.x *= spread
         way = Vector((k.x * 0.25 * (spread - 1.0), -1, 0))
-        chain(k, way, axis, [l * S for l in lengths], [r * S * fat for r in radii], finger_curl, mat)
+        chain(k, way, axis, [l * S for l in lengths], [r * S * fat for r in radii], finger_curl, mat, fname)
     # Thumb: from the heel of the hand, out and forward, curling across the palm.
     root = to_ours(THUMB_ROOT)
     way = to_ours(THUMB_WAY)
     way.z *= 0.3   # nearer the plane of the palm: Ferrymen's tucks under for its rig's pose
     way = way.normalized()
     curl_axis = way.cross(Vector((0, 0, -1))).normalized()
-    chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S * fat, THUMB_RADII[2] * S * fat], thumb_curl, mat)
+    chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S * fat, THUMB_RADII[2] * S * fat], thumb_curl, mat,
+          "Thumb")
+    JOINTS["Hand"] = [Vector((0, 0.03, 0)), Vector((0, -PALM_END * S * 0.85, 0))]
     if left:
         # The left hand is the mirror image (built mirrored, rather than mirrored in the game,
         # where a negative scale renders it inside out). finish() flips the normals back.
@@ -106,6 +113,72 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=Non
         for part in kit._parts:
             part.matrix_world = flip @ part.matrix_world
     return fuse(kit.finish(name))
+
+
+RIG_POSE = ((6, 6, 4), (6, 8, 8), 1.1)   # nearly flat: the game curls it
+
+
+def rigged_hand(name, left=False):
+    """A bare cartoon hand like Ferrymen's: one smooth mesh skinned to a bone per finger joint
+    (Hand, Index1-3, Middle1-3, Ring1-3, Little1-3, Thumb1-3), so the game can curl each finger
+    any amount (scripts/climber/hand_rig.gd). Built nearly flat. Weights are worked out from
+    each vertex's distance to the bones (sharper than Blender's heat weights, and reliable on a
+    remeshed surface). Returns [mesh, armature]."""
+    import bpy
+    JOINTS.clear()
+    mesh_obj = hand(name, *RIG_POSE, left=left)
+    sx = -1.0 if left else 1.0
+    joints = {k: [Vector((v.x * sx, v.y, v.z)) for v in pts] for k, pts in JOINTS.items()}
+    # Armature.
+    arm_data = bpy.data.armatures.new(name + "_rig")
+    arm = bpy.data.objects.new(name + "_rig", arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones = {}
+    root = arm_data.edit_bones.new("Hand")
+    root.head, root.tail = joints["Hand"]
+    root.align_roll(Vector((0, 0, 1)))
+    bones["Hand"] = (root.head.copy(), root.tail.copy())
+    for f in ["Index", "Middle", "Ring", "Little", "Thumb"]:
+        pts = joints[f]
+        parent = root
+        for i in range(3):
+            b = arm_data.edit_bones.new(f"{f}{i + 1}")
+            b.head, b.tail = pts[i], pts[i + 1]
+            b.align_roll(Vector((0, 0, 1)))
+            b.parent = parent
+            parent = b
+            bones[b.name] = (pts[i].copy(), pts[i + 1].copy())
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # Weights: each vertex to its nearest bones, sharply falling off with distance.
+    mesh = mesh_obj.data
+    groups = {n: mesh_obj.vertex_groups.new(name=n) for n in bones}
+
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+        return (p - (a + ab * t)).length
+
+    for v in mesh.vertices:
+        d = sorted(((seg_dist(v.co, a, b), n) for n, (a, b) in bones.items()))[:3]
+        ws = [(1.0 / max(dd, 0.002) ** 6, n) for dd, n in d]
+        total = sum(w for w, _ in ws)
+        for w, n in ws:
+            if w / total > 0.02:
+                groups[n].add([v.index], w / total, "REPLACE")
+    mesh_obj.parent = arm
+    mod = mesh_obj.modifiers.new("rig", "ARMATURE")
+    mod.object = arm
+    return [mesh_obj, arm]
+
+
+def hand_rig_r():
+    return rigged_hand("hand_rig_r")
+
+
+def hand_rig_l():
+    return rigged_hand("hand_rig_l", left=True)
 
 
 GLOVE_FAT = 1.25
@@ -293,6 +366,8 @@ def body():
 
 
 BUILDERS = {
+    "hand_rig_r": hand_rig_r,
+    "hand_rig_l": hand_rig_l,
     "glove_open_r": glove_open_r,
     "glove_grip_r": glove_grip_r,
     "glove_open_l": glove_open_l,

@@ -19,7 +19,7 @@ const WEIGHT := 0.012                         ## how far hands trail per m/s of 
 
 var p: Player
 var _arms: Array[Limb] = []
-var _hands: Array = []          ## per side: [open, grip]
+var _hands: Array[HandRig] = []
 var _cur: Array[Vector3] = []   ## current hand positions (rig space)
 var _rot: Array[Quaternion] = []
 var _rig := Quaternion.IDENTITY
@@ -42,7 +42,9 @@ func _ready() -> void:
 		l.position = Vector3(SHOULDER.x * side, SHOULDER.y, SHOULDER.z)
 		add_child(l)
 		_arms.append(l)
-		_hands.append(Climber.hands(l.end, side > 0))
+		var h := HandRig.make(side > 0)
+		l.end.add_child(h)
+		_hands.append(h)
 		_cur.append(_rest(side))
 		_rot.append(Quaternion.IDENTITY)
 	Climber.tint(self, p.colour)
@@ -82,7 +84,8 @@ func _process(delta: float) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var want := _rest(side)
-		var grip := false
+		var curl := 0.35                               # relaxed
+		var thumb := -1.0
 		var fwd := Vector3(-side * 0.04, -0.2, -1.0)   # fingers ahead
 		var up := Vector3(side * 0.12, 1.0, 0.0)       # back of the hand up, rolled out a touch
 		var world := false                             # target is a place in the world (no trail)
@@ -93,13 +96,14 @@ func _process(delta: float) -> void:
 			want = _on_side(to_rig, line, p.hang_offset, side, line.normal * 0.04)
 			fwd = rig_rot * (line.climb if line.kind == "lip" else -line.downhill)
 			up = rig_rot * line.normal
-			grip = true
+			curl = 0.78                                # wrapped round the ridge / over the lip
+			thumb = 0.55
 			world = true
 			speed = 18.0
 		elif p.hanging_player and is_instance_valid(p.hanging_player):
 			var mate := p.hanging_player
 			want = to_rig * (mate.global_position + Vector3.UP * 0.25 + mate.global_basis.x * side * 0.12)
-			grip = true
+			curl = 0.85
 			world = true
 		elif p.grab_held and not p.exhausted:
 			if target:
@@ -111,24 +115,28 @@ func _process(delta: float) -> void:
 				want = Vector3(side * 0.3, -0.12, -0.5)
 			fwd = Vector3(side * 0.04, 0.35, -1.0)
 			up = Vector3(side * 0.12, 0.45, 0.9)      # palms forward, square on, to grab
+			curl = 0.08                               # fingers spread, ready
+			thumb = 0.0
 			speed = 14.0
 		elif p.bracing:
 			want = Vector3(side * 0.26, -0.5, -0.36)
 			fwd = Vector3(-side * 0.2, -1.0, -0.4)
-			grip = true
+			curl = 0.6
 		elif p.sliding or p.diving or not on_floor:
 			# Flailing: hands thrown up and out, waving.
 			var w := _t * (9.0 + side)
 			want = Vector3(side * (0.36 + 0.05 * sin(w * 0.7)), 0.0 + 0.09 * sin(w + side * 1.7), -0.42 + 0.06 * cos(w * 1.3))
 			fwd = Vector3(side * 0.4, 0.7, -0.8)
 			up = Vector3(-side * 0.3, 0.2, 1.0)      # palms out
+			curl = 0.05 + 0.1 * (0.5 + 0.5 * sin(w * 1.9))
+			thumb = 0.05
 			speed = 12.0
 		elif p.scramble_held and p.input_dir.y > 0.1 and p.slope_deg > Player.STEEP_DEG:
 			# Hand over hand up the slide: reach high, slap down, drag back.
 			var s := _phase * 1.3 + (PI if side > 0 else 0.0)
 			want = Vector3(side * 0.3, -0.3 + 0.12 * sin(s), -0.48 - 0.14 * cos(s))
 			fwd = Vector3(-side * 0.03, -0.6, -1.0)
-			grip = sin(s) < -0.3
+			curl = 0.15 + 0.5 * clampf(-sin(s), 0.0, 1.0)   # clutch as the hand drags back
 			speed = 16.0
 		# Weight and bounce (not for hands holding something in the world).
 		if not world:
@@ -142,7 +150,7 @@ func _process(delta: float) -> void:
 		_rot[i] = _rot[i].slerp(Limb._along(fwd, up).get_rotation_quaternion(), k)
 		# Elbows out and down.
 		_arms[i].solve(_cur[i], Vector3(side * 1.0, -1.2, 0.3), Basis(_rot[i]))
-		Climber.set_grip(_hands[i], grip)
+		_hands[i].pose(curl, thumb)
 
 
 ## The point on `line` for this hand (rig space): of the two either side of `offset`, the one

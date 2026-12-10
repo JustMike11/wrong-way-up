@@ -672,7 +672,7 @@ def export(objs, name, out_dir):
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
                               export_apply=True, export_yup=True, export_animations=False)
-    tris = sum(len(p.vertices) - 2 for obj in objs for p in obj.data.polygons)
+    tris = sum(len(p.vertices) - 2 for obj in objs if obj.type == "MESH" for p in obj.data.polygons)
     print(f"EXPORT {name}: {path} tris={tris} size={os.path.getsize(path) // 1024} KB")
 
 

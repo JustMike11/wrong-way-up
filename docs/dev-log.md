@@ -216,3 +216,18 @@
   glove_open/grip_r/l; Climber.hands uses them (bare hand_* models kept).
 - upper_arm / forearm are now rash-vest sleeves (forearm with a ribbed cuff).
 - Climber.tint: gloves and cap in the player's colour, vest and sleeves 30% darker.
+
+## 2026-12-10 — 0.10 Rigged hands (like Ferrymen's)
+- Looked at Ferrymen's hands (hand_preview.glb): bare, chunky cartoon skin, one smooth mesh
+  skinned to finger bones that curl any amount. Ours swapped two fixed models (the fist looked
+  odd); gloves didn't land either.
+- `rigged_hand()` in build_climber.py: the fused hand, nearly flat, plus an armature (Hand,
+  Index/Middle/Ring/Little/Thumb 1-3, rolled so +Z is the back of the hand) and weights from
+  each vertex's distance to the bones (sharp falloff; Blender's heat weights are unreliable on a
+  remeshed surface). hand_rig_r / hand_rig_l. Checked by curling it in Blender first.
+- `scripts/climber/hand_rig.gd` (HandRig): curl 0..1 per pose; each joint turns about
+  (direction × palm normal) in its own space, so it doesn't care how the exporter rolled the
+  bones; fingers follow at different speeds (index first, little last), so a grab ripples shut.
+- Poses: relaxed 0.35, ready to grab 0.08 (thumb out), hanging 0.78, holding a teammate 0.85,
+  bracing 0.6, scrambling clutches as each hand drags back, flailing loose.
+- Bare hands by default again; gloves (glove_*) stay built for a cosmetic.
