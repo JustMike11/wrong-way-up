@@ -27,6 +27,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "glacier", "title": "The Glacier",
+			"open_chance": 0.25,
 			"segments": 7, "slope_deg": Vector2(18, 28), "width": 8.0,
 			"surfaces": {"wet": 1, "ice": 5, "pad": 1}, "ridge_chance": 0.5,
 			"pieces": {"straight": 2, "turn": 3, "split": 1, "wide": 1, "sweeper": 1}, "bank_deg": 16.0,
@@ -35,6 +36,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "blizzard_peak", "title": "Blizzard Peak",
+			"open_chance": 0.45,
 			"skin": {"style": "worn", "base": Color(0.4, 0.55, 0.8), "wear": 0.8},
 			"segments": 7, "slope_deg": Vector2(24, 34), "width": 6.0,
 			"surfaces": {"ice": 6, "pad": 1}, "ridge_chance": 0.35,

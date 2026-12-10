@@ -190,7 +190,8 @@ func _straight(zi: int, zone: ZoneDef, lip := true) -> void:
 	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, zone.slope_deg.y))
 	var surface := _pick(zone.surfaces)
 	var ridged := rng.randf() < zone.ridge_chance
-	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, surface, ridged)
+	var open := not zone.tube and rng.randf() < zone.open_chance
+	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, surface, ridged, 0.0, 0.0, "straight", open)
 	if not ridged:
 		features.scatter(seg, zone)
 	_p = seg.b
@@ -603,7 +604,7 @@ func _sweeper(zi: int, zone: ZoneDef) -> void:
 func _punch(zi: int, zone: ZoneDef) -> void:
 	var length := rng.randf_range(14.0, 18.0)
 	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, lerpf(zone.slope_deg.x, zone.slope_deg.y, 0.5)))
-	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, "wet", false, 0.0, 0.0, "punch")
+	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, "wet", false, 0.0, 0.0, "punch", not zone.tube)
 	var a: Vector3 = seg.a
 	var e: Vector3 = seg.b
 	var f := (e - a).normalized()
@@ -626,7 +627,7 @@ func _cannon(zi: int, zone: ZoneDef) -> void:
 	var length := rng.randf_range(18.0, 24.0)
 	var angle := deg_to_rad(rng.randf_range(zone.slope_deg.x, zone.slope_deg.y))
 	var seg := _ramp(zi, zone, _p, _fwd(), length, angle, zone.width, "wet", false,
-		0.0, 0.0, "cannon")
+		0.0, 0.0, "cannon", not zone.tube)
 	var a: Vector3 = seg.a
 	var e: Vector3 = seg.b
 	var f := (e - a).normalized()
@@ -651,7 +652,7 @@ func _cannon(zi: int, zone: ZoneDef) -> void:
 ## (or a tube in tube zones), optional foothold ridges. `bank` rolls it towards the inside
 ## of a turn; `extend` lengthens the box forwards so curve pieces overlap.
 func _ramp(zi: int, zone: ZoneDef, a: Vector3, fwd: Vector3, length: float, angle: float, width: float,
-		surface: String, ridged: bool, bank := 0.0, extend := 0.0, kind := "straight") -> Dictionary:
+		surface: String, ridged: bool, bank := 0.0, extend := 0.0, kind := "straight", open := false) -> Dictionary:
 	var b := a + fwd * length * cos(angle) + Vector3.UP * length * sin(angle)
 	var f := (b - a).normalized()
 	var x := Vector3.UP.cross(fwd).normalized()
@@ -667,6 +668,12 @@ func _ramp(zi: int, zone: ZoneDef, a: Vector3, fwd: Vector3, length: float, angl
 			_box(Transform3D(basis, mid + basis.x * side * (width / 2 + 0.15) + basis.y * (TUBE_HEIGHT / 2 - 0.2)),
 				Vector3(0.3, TUBE_HEIGHT, full), "dry", "wall")
 		_box(Transform3D(basis, mid + basis.y * TUBE_HEIGHT), Vector3(width + 0.6, 0.25, full), "dry", "tube", true)
+	elif open:
+		# No sides at all: a slip or a punch can send you off into the sky. Hazard stripes
+		# along the edges say so.
+		for side: float in [-1.0, 1.0]:
+			_box(Transform3D(basis, mid + basis.x * side * (width / 2 - 0.08) + basis.y * 0.02), Vector3(0.16, 0.05, full),
+				"dry", "edge", false)
 	else:
 		for side: float in [-1.0, 1.0]:
 			# The leaning side is looks only; an upright invisible barrier does the work, so a
@@ -688,7 +695,7 @@ func _ramp(zi: int, zone: ZoneDef, a: Vector3, fwd: Vector3, length: float, angl
 	var seg := {
 		"zone": zi, "index": _piece_index, "a": a, "b": b, "normal": basis.y, "right": basis.x,
 		"surface": surface, "slope_deg": rad_to_deg(angle), "ridges": ridged, "grabs": grabs, "width": width,
-		"kind": kind,
+		"kind": kind, "open": open,
 	}
 	segments.append(seg)
 	return seg

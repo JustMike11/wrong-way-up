@@ -20,6 +20,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "sprinkler_fields", "title": "Sprinkler Fields",
+			"open_chance": 0.2,
 			"skin": {"style": "fibreglass", "base": Color(1.0, 0.5, 0.22), "alt": Color(1.0, 0.66, 0.38)},
 			"segments": 6, "slope_deg": Vector2(16, 24), "width": 11.0,
 			"surfaces": {"wet": 7, "pad": 1}, "ridge_chance": 0.4,
@@ -38,6 +39,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "slime_works", "title": "Slime Works",
+			"open_chance": 0.35,
 			"skin": {"style": "vinyl", "base": Color(0.15, 0.7, 0.75), "alt": Color(0.95, 0.95, 0.92), "seam": Color(0.05, 0.3, 0.35)},
 			"segments": 7, "slope_deg": Vector2(20, 30), "width": 10.0,
 			"surfaces": {"wet": 4, "slime": 2, "pad": 1}, "ridge_chance": 0.4,
@@ -48,6 +50,7 @@ static func make() -> MapDef:
 		}),
 		ZoneDef.from({
 			"id": "storm_summit", "title": "Storm Summit",
+			"open_chance": 0.5,
 			"skin": {"style": "worn", "base": Color(0.25, 0.4, 0.7), "alt": Color(0.35, 0.5, 0.78), "wear": 0.85, "seam": Color(0.12, 0.14, 0.2)},
 			"segments": 7, "slope_deg": Vector2(26, 34), "width": 9.0,
 			"surfaces": {"wet": 6, "slime": 1, "pad": 1}, "ridge_chance": 0.3,

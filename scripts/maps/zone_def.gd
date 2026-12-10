@@ -28,6 +28,7 @@ var step_height := Vector2(2.0, 2.6)    ## min / max height of a step (jump ~1.2
 var features := {"bump": 2, "island": 2, "net": 1, "handles": 1, "shelf": 1}
 var feature_every := 7.0                ## metres of plain ramp per feature
 var skin := {}                          ## overrides MapDef.skin for this zone (floor look)
+var open_chance := 0.0                  ## chance a plain ramp has no sides (you can fall off)
 var wide_width := 15.0                  ## width of `wide` pieces (open sections, pick a route)
 var pinch_width := 4.5                  ## width of `pinch` pieces (everyone through one hard gap)
 

@@ -444,6 +444,27 @@ func _wipeout_tests(results: Dictionary) -> void:
 				if player.knocks > k1:
 					break
 			results["foam ball bowls you over"] = player.knocks > k1
+	# Off an open edge: knocked sideways off a ramp with no sides, you fall into the sky and
+	# come back at the checkpoint.
+	for sg in slide.segments:
+		if sg.get("open", false):
+			var sa: Vector3 = sg.a
+			var sb: Vector3 = sg.b
+			var right: Vector3 = sg.right
+			var w0 := run.wipeouts
+			_place_at(sa.lerp(sb, 0.5) + right * (float(sg.width) / 2 - 0.8) + Vector3(sg.normal) * 0.3)
+			await _frames(2)
+			player.knock(right * 10.0 + Vector3.UP * 3.0)
+			var back := false
+			for i in 420:
+				await get_tree().physics_frame
+				if run.wipeouts > w0:
+					back = true
+					break
+			await _frames(2)
+			results["off an open edge: wipeout, back to the checkpoint"] = back \
+				and player.global_position.distance_to(run.spawn_point(player.owner_peer)) < 3.0
+			break
 	run.team_camp = -1
 	run.progress[1] = -1
 

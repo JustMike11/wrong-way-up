@@ -250,3 +250,12 @@
   footing timer (a respawned climber could slide instantly); test segments avoid hazard pieces.
 - `--hazardshots=DIR`: the first of each hazard caught mid-action, in ~1 min.
 - Tests: maptest, selftest (+ punch knocks you, foam ball bowls you over), net test PASS.
+
+## 2026-12-10 — 0.12 Open edges: fall off, back to the checkpoint
+- `_ramp(..., open)`: no side walls or invisible barriers, red hazard stripes along the edges.
+  Punch-wall and cannon ramps are always open (get knocked off!); plain ramps by
+  `ZoneDef.open_chance` (Sprinkler 0.2, Slime 0.35, Storm Summit 0.5; Frozen 0.25 / 0.45).
+- Player tracks `air_time` / `last_ground_y`; Run: falling free > 2 s and 12 m below where you
+  left = "Wipeout! Back to the checkpoint" (teleport to the team checkpoint). FALL_LIMIT stays.
+- Teleport also clears the knock cooldown (a respawn shouldn't carry a hit's immunity).
+- Selftest: knocked off an open edge → wipeout → back at the checkpoint.

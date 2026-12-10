@@ -13,11 +13,14 @@ extends Node3D
 ##   compare it with their own and count mismatches that last (`desyncs`).
 
 signal announce(text: String)
+var wipeouts := 0            ## times the local climber fell off the edge (stats, tests)
 signal finished
 
 const HASH_EVERY := 2.0
 const LAG_SLACK := 3.0       ## metres: other climbers are ~0.1–0.2 s behind on the host
 const FALL_LIMIT := 30.0     ## this far below your checkpoint = fell off the course
+const WIPEOUT_AIR := 2.0     ## falling free this long...
+const WIPEOUT_DROP := 12.0   ## ...and this far below where you left = off the edge
 
 const Hud := preload("res://scripts/hud.gd")
 
@@ -115,6 +118,11 @@ func _physics_process(delta: float) -> void:
 	slide.hazards.clock = elapsed
 	if local and local.global_position.y < spawn_point(local.owner_peer).y - FALL_LIMIT:
 		local.teleport(spawn_point(local.owner_peer))   # fell off the course
+	elif local and local.air_time > WIPEOUT_AIR and local.global_position.y < local.last_ground_y - WIPEOUT_DROP:
+		# Off the edge into the sky: back to the checkpoint.
+		wipeouts += 1
+		local.teleport(spawn_point(local.owner_peer))
+		announce.emit("Wipeout! Back to the checkpoint")
 	if is_host() and not _pending.is_empty():
 		var now := Time.get_ticks_msec() / 1000.0
 		var retry := _pending.duplicate()

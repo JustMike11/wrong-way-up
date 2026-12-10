@@ -126,6 +126,8 @@ var _air_time := 0.0                 ## just jumped: airborne, even if still tou
 var _held := false                   ## caught by a teammate: they hold you, no need to hold grab
 var _knock_timer := 0.0
 var _slip_timer := 0.0               ## how long you've not been pushing uphill
+var air_time := 0.0                  ## how long you've been falling free (not on anything)
+var last_ground_y := 0.0             ## where you last stood (or hung)
 var _climbed: GrabLine = null        ## the line you just pulled up over: not grabbable for a moment
 var _climbed_timer := 0.0
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
@@ -255,6 +257,9 @@ func teleport(pos: Vector3) -> void:
 	bracing = false
 	_climbed = null        # a new place: any line is fair game again
 	_slip_timer = 0.0      # and fresh footing
+	air_time = 0.0
+	last_ground_y = pos.y
+	_knock_timer = 0.0
 
 
 func reset_intent() -> void:
@@ -306,6 +311,11 @@ func _physics_process(delta: float) -> void:
 	_air_time = maxf(0.0, _air_time - delta)
 	_knock_timer = maxf(0.0, _knock_timer - delta)
 	_climbed_timer = maxf(0.0, _climbed_timer - delta)
+	if is_on_floor() or is_hanging() or hanging_player or _held:
+		air_time = 0.0
+		last_ground_y = global_position.y
+	else:
+		air_time += delta
 
 	# Teammates hanging on you drain your grip (less when you're standing on flat ground).
 	var load := load_count()

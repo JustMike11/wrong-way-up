@@ -34,4 +34,5 @@ const DEFAULT_COLOURS := {
 	"step": Color(1.0, 0.5, 0.35),
 	"tube": Color(0.95, 0.55, 0.85),
 	"cloud": Color(1, 1, 1),
+	"edge": Color(1.0, 0.2, 0.15),
 }
