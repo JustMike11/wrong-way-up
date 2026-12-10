@@ -153,3 +153,17 @@
   and pause panel at font size 26, bigger title.
 - Selftest: stand still = slide, scramble climbs burning grip, no digging in (replaces brake).
   All tests PASS.
+
+## 2026-12-10 — 0.8.1 Steps: pull-up re-grab bug, walking speed
+- Playtest: couldn't get up a Sprinkler Fields step; walking felt slow.
+- Bug: pulling up over a ledge lip threw you straight up, and with E still held you re-grabbed
+  the same lip and pulled up again and again (12 grip each) until you ran dry and fell.
+  Fix: pull-up over a lip moves you onto the top (`climb`), the line you just climbed can't be
+  grabbed for 1 s, and you never grab a lip you're standing on top of.
+- Walking: WALK_SPEED 4.5 → 5.5, FOOT_MULT 0.42 → 0.5. Scramble drain scales with √steepness
+  (was linear) and SCRAMBLE_DRAIN_MULT 4.5 → 3.5, so a steep run-up leaves grip to jump.
+- Steps lowered so they're all soloable: Slime Works 2.0–2.5 m, Storm Summit / Blizzard Peak
+  2.2–2.7 m (were up to 3.2).
+- New `--stepprobe` (scripts/tests/step_probe.gd): tries every step solo, walking then
+  scrambling, with retries. Zones 1–2 steps: all OK both ways; zones 4–5 need Shift.
+- All tests PASS.

@@ -50,6 +50,8 @@ func _ready() -> void:
 	elif args.has("map") or args.has("seed") or args.has("solo"):
 		Net.play_solo()
 		Net.start_run({"map": String(args.get("map", Maps.DEFAULT)), "seed": int(args.get("seed", 0))})
+		if args.has("stepprobe"):
+			add_child(StepProbe.new())
 	else:
 		_show_menu()
 

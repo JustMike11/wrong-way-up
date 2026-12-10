@@ -38,7 +38,7 @@ static func make() -> MapDef:
 			"skin": {"style": "worn", "base": Color(0.4, 0.55, 0.8), "wear": 0.8},
 			"segments": 7, "slope_deg": Vector2(24, 34), "width": 6.0,
 			"surfaces": {"ice": 6, "pad": 1}, "ridge_chance": 0.35,
-			"pieces": {"straight": 2, "turn": 1, "step": 3, "pinch": 1}, "step_height": Vector2(2.4, 3.2),
+			"pieces": {"straight": 2, "turn": 1, "step": 3, "pinch": 1}, "step_height": Vector2(2.2, 2.7),
 			"features": {"handles": 2, "net": 1, "shelf": 1}, "feature_every": 9.0, "pinch_width": 4.0,
 			"rest_every": 3, "hazards": PackedStringArray(["wind"]),
 		}),

@@ -19,13 +19,13 @@ extends CharacterBody3D
 ## applies them to their own climber, so each climber still has exactly one simulator.
 
 # --- Movement
-const WALK_SPEED := 4.5
+const WALK_SPEED := 5.5
 const SCRAMBLE_MULT := 1.0           ## Shift: full speed uphill (of WALK_SPEED), burns grip fast
 const JUMP_VELOCITY := 4.8
 const STEEP_DEG := 8.0               ## below this counts as flat (ledge, camp)
 const MAX_SLIDE_SPEED := 18.0
-const FOOT_MULT := 0.42               ## walking uphill on the slide: a fraction of WALK_SPEED...
-const CREEP_SPEED := 1.7              ## ...against this downhill creep (m/s at 20°, wet): about even
+const FOOT_MULT := 0.5                ## walking uphill on the slide: a fraction of WALK_SPEED...
+const CREEP_SPEED := 1.7              ## ...against this downhill creep (m/s at 20°, wet): slow going
 const FOOTING_TIME := 0.35            ## stop pushing uphill this long and your feet go
 const SLIDE_STEER := 2.5              ## m/s² sideways while sliding
 const FLAT_SLIDE_DECEL := 25.0       ## how fast a slide stops on flat ground
@@ -34,7 +34,7 @@ const BRAKE_DRAIN := 22.0
 # --- Grip
 const MAX_GRIP := 100.0
 const FOOT_DRAIN := 5.0              ## per second keeping your footing on a 20° slope
-const SCRAMBLE_DRAIN_MULT := 4.5     ## scrambling: about 4-5 s from a full bar
+const SCRAMBLE_DRAIN_MULT := 3.5     ## scrambling: about 5 s from a full bar on a steep bit
 const GRIP_REGEN_FLAT := 25.0
 const GRIP_REGEN_STUCK := 4.0        ## jammed against a ridge with no grip left
 const GRIP_RECOVER := 15.0           ## grip needed to stop sliding and hold again
@@ -124,6 +124,8 @@ var _air_time := 0.0                 ## just jumped: airborne, even if still tou
 var _held := false                   ## caught by a teammate: they hold you, no need to hold grab
 var _knock_timer := 0.0
 var _slip_timer := 0.0               ## how long you've not been pushing uphill
+var _climbed: GrabLine = null        ## the line you just pulled up over: not grabbable for a moment
+var _climbed_timer := 0.0
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
 var bounces := 0
 var _body: Node3D
@@ -316,6 +318,7 @@ func _physics_process(delta: float) -> void:
 	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
 	_air_time = maxf(0.0, _air_time - delta)
 	_knock_timer = maxf(0.0, _knock_timer - delta)
+	_climbed_timer = maxf(0.0, _climbed_timer - delta)
 
 	# Teammates hanging on you drain your grip (less when you're standing on flat ground).
 	var load := load_count()
@@ -440,7 +443,8 @@ func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 	# Keeping your footing: walk and you about hold your ground, scramble and you climb.
 	var scrambling := scramble_held and push > 0.3
 	velocity = wish * (SCRAMBLE_MULT if scrambling else FOOT_MULT) + downhill * CREEP_SPEED * slip * steep
-	grip = maxf(0.0, grip - FOOT_DRAIN * steep * (SCRAMBLE_DRAIN_MULT if scrambling else 1.0) * delta)
+	# Steeper costs more, but gently: a steep run-up still leaves grip for the jump and pull-up.
+	grip = maxf(0.0, grip - FOOT_DRAIN * sqrt(steep) * (SCRAMBLE_DRAIN_MULT if scrambling else 1.0) * delta)
 
 
 func _on_flat(wish: Vector3, delta: float) -> void:
@@ -493,6 +497,10 @@ func _find_grab() -> Node:
 		var line := node as GrabLine
 		if line.uphill_of(global_position) < min_uphill:
 			continue
+		if line == _climbed and _climbed_timer > 0.0:
+			continue   # just pulled up over it
+		if line.kind == "lip" and (global_position - line.global_position).dot(line.climb) > 0.15:
+			continue   # already on top of that ledge
 		var d := line.distance_to(_middle())
 		if d <= reach and d < best_d:
 			best = line
@@ -544,9 +552,13 @@ func _hang(delta: float) -> void:
 	elif jump_requested and grip >= PULL_UP_COST:
 		grip -= PULL_UP_COST
 		global_position = line.top_point(hang_offset)
-		velocity = -line.downhill * 1.5
+		# Onto the top: over a ledge edge that's forwards, not up (straight up just drops you
+		# back onto the edge you came over).
+		velocity = (line.climb if line.kind == "lip" else -line.downhill) * 1.5
 		hanging = null
 		_regrab_timer = REGRAB_DELAY
+		_climbed = line
+		_climbed_timer = 1.0
 	elif slide_held:
 		_let_go(true)
 	elif not grab_held:
