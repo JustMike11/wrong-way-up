@@ -70,6 +70,8 @@ const BOUNCE_VELOCITY := 6.0         ## landing on something bouncy (big balls) 
 const KNOCK_COOLDOWN := 0.5          ## a hazard can't hit you again straight away
 
 const MOUSE_SENS := 0.0025
+const EYE_HEIGHT := 1.6
+const HANG_EYE_HEIGHT := 1.0         ## hanging on a teammate: eyes lower
 const SEND_INTERVAL := 0.05          ## 20 state packets a second
 enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32 }
 const GROUP := "climbers"
@@ -128,7 +130,7 @@ var _climbed: GrabLine = null        ## the line you just pulled up over: not gr
 var _climbed_timer := 0.0
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
 var bounces := 0
-var _body: Node3D
+var _body: ClimberBody
 
 
 func _ready() -> void:
@@ -149,37 +151,19 @@ func _ready() -> void:
 		use_input = false
 	if is_local and has_camera:
 		camera = Camera3D.new()
-		camera.position.y = 1.6
+		camera.position.y = EYE_HEIGHT
 		camera.fov = 80
 		add_child(camera)
 		camera.current = true
+		camera.add_child(FirstPersonArms.new(self))
 	else:
 		_make_body()
 
 
-## A simple stand-in body for other players: coloured capsule, goggles, name tag.
+## The body other players see (scripts/climber/climber_body.gd), and a name tag.
 func _make_body() -> void:
-	_body = Node3D.new()
+	_body = ClimberBody.new(self)
 	add_child(_body)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = colour
-	var body := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.35
-	cap.height = 1.8
-	body.mesh = cap
-	body.position.y = 0.9
-	body.material_override = mat
-	_body.add_child(body)
-	var goggles := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.5, 0.14, 0.12)
-	goggles.mesh = gm
-	goggles.position = Vector3(0, 1.55, -0.32)
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.1, 0.1, 0.15)
-	goggles.material_override = gmat
-	_body.add_child(goggles)
 	var tag := Label3D.new()
 	tag.text = display_name
 	tag.position.y = 2.2
@@ -314,6 +298,7 @@ func _physics_process(delta: float) -> void:
 	rotation.y = yaw
 	if camera:
 		camera.rotation.x = pitch
+		camera.position = camera.position.lerp(_eye_spot(), 1.0 - exp(-10.0 * delta))
 	_regrab_timer = maxf(0.0, _regrab_timer - delta)
 	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
 	_air_time = maxf(0.0, _air_time - delta)
@@ -800,6 +785,7 @@ func _st(epoch: int, t: float, pos: Vector3, vel: Vector3, yaw_value: float, loo
 func _play_back() -> void:
 	var s := _snaps.sample()
 	if s.is_empty():
+		_pose_body()   # nothing heard yet (or a stand-in): still pose from the flags
 		return
 	global_position = s[0]
 	velocity = s[1]
@@ -810,16 +796,36 @@ func _play_back() -> void:
 	_pose_body()
 
 
-## Stand-in body pose: lie along the slope while hanging, crouch while bracing.
+## Where the camera goes (player space). Hanging, your face is just below and out from the
+## line, looking up at your hands on it, like PEAK; otherwise eye height.
+func _eye_spot() -> Vector3:
+	if hanging:
+		var away := hanging.normal
+		if hanging.kind == "lip":
+			away = -Vector3(hanging.climb.x, 0, hanging.climb.z).normalized()
+		var eye := hanging.point(hang_offset) + hanging.downhill * 0.42 + away * 0.42
+		return to_local(eye)
+	if hanging_player:
+		return Vector3(0, HANG_EYE_HEIGHT, 0)
+	return Vector3(0, EYE_HEIGHT, 0)
+
+
+## Body pose: lie along the slope, facing it, while hanging; limbs from the flags.
 func _pose_body() -> void:
 	if not _body:
 		return
 	var f := flags()
 	if f & Flag.HANGING:
 		var up_slope := -downhill_here()
-		var x := Vector3.RIGHT
-		var z := up_slope.cross(x).normalized()
-		_body.global_basis = Basis(x, up_slope, -z)
+		var x := up_slope.cross(Vector3.UP)
+		if x.length() < 0.01:
+			x = global_basis.x
+		x = x.normalized()
+		var back := x.cross(up_slope).normalized()
+		if back.y < 0.0:
+			back = -back
+			x = -x
+		_body.global_basis = Basis(x, up_slope, back)
 	else:
 		_body.basis = Basis.IDENTITY
-		_body.scale = Vector3(1, 0.65 if f & Flag.BRACING else 1.0, 1)
+	_body.pose(f, get_physics_process_delta_time())

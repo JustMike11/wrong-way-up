@@ -167,3 +167,24 @@
 - New `--stepprobe` (scripts/tests/step_probe.gd): tries every step solo, walking then
   scrambling, with retries. Zones 1–2 steps: all OK both ways; zones 4–5 need Shift.
 - All tests PASS.
+
+## 2026-12-10 — 0.9 First-person arms and climber bodies
+- `tools/blender/build_climber.py`: Ferrymen's chunky cartoon hand (finger / thumb proportions
+  from its hands.py) rebuilt without a skeleton as fixed poses: hand_open / hand_grip (left) and
+  *_r (right, mirrored in Blender: a negative scale in Godot renders inside out). Limb segments
+  (upper_arm with a vest sleeve, forearm with a sweatband, thigh with shorts, shin with a foot)
+  run along +Z from their joint; body = torso in a rash vest, shorts, head, swim cap, goggles.
+  MAT-tint_* materials take the player's colour (Climber.tint).
+- kit.preview now aims at the model's middle (tall models stand on their origin).
+- `scripts/climber/`: Limb (two-segment solver bending towards a pole), FirstPersonArms (camera
+  child: idle bob, reach for the grab target, hands on the line while hanging, hold a teammate,
+  paw when scrambling, flail when sliding / in the air, hands on knees when bracing; no
+  shadows), ClimberBody (what others see, posed from the synced flags; lies along the slope
+  hanging). Stand-ins with no packets still pose.
+- Camera: hanging, it moves to just below and out from the line (PEAK-style, looking up at your
+  hands) instead of staying at standing eye height (inside the wall on a step's lip).
+- Shots 23–25 (first person hanging / reaching, teammates close up). The tour now takes ~10 min.
+- Tests: maptest, selftest, net test PASS.
+- Fixes found on screenshots: hands crossed (a line's axis can run either way: each hand now
+  takes the point on its own side of the view); the right hand built mirrored in Blender had a
+  1 m palm (matrix_world read before the view layer updated: update first).

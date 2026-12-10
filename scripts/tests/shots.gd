@@ -261,6 +261,57 @@ func _tour() -> void:
 			_park_mates()
 			break
 
+	# 23. First person, hanging on a ridge: your hands on it.
+	var rs := _ridged()
+	if not rs.is_empty() and not rs.grabs.is_empty():
+		var rl: GrabLine = rs.grabs[rs.grabs.size() / 2]
+		me.teleport(rl.hang_point(0.0))
+		me.grip = Player.MAX_GRIP
+		me.grab_held = true
+		await _frames(20)
+		me.yaw = atan2(-rl.climb.x, -rl.climb.z) if rl.kind == "lip" else atan2(rl.downhill.x, rl.downhill.z)
+		me.pitch = 0.05
+		me.camera.current = true
+		await _frames(25)
+		await _shot("23_fp_hanging")
+		me.grab_held = false
+		me._let_go(false)
+		await _frames(3)
+
+	# 24. First person, reaching for a step's lip from below.
+	if not slide.steps.is_empty():
+		var sl: GrabLine = slide.steps[0].lip
+		var foot := sl.global_position + Vector3.DOWN * float(slide.steps[0].height) - sl.climb.normalized() * 0.9
+		me.teleport(foot + Vector3.UP * 0.3)
+		me.yaw = atan2(-sl.climb.x, -sl.climb.z)
+		me.pitch = 0.35
+		me.grab_held = true
+		me.camera.current = true
+		await _frames(3)
+		await _shot("24_fp_reach")
+		await _frames(30)
+		me.pitch = 0.15
+		await _frames(2)
+		await _shot("24b_fp_hang_lip")
+		me.grab_held = false
+
+	# 25. Teammates close up: Sam hanging on a ridge, Alex bracing, both in their colours.
+	if not rs.is_empty() and not rs.grabs.is_empty():
+		var g: GrabLine = rs.grabs[rs.grabs.size() / 2]
+		var ra: Vector3 = rs.a
+		var rb: Vector3 = rs.b
+		var upr := (rb - ra).normalized()
+		_put(mates[0], g.hang_point(-0.8), _yaw_up(rs))
+		_hang_pose(mates[0], true)
+		_put(mates[1], g.hang_point(0.0) - upr * 2.2 + Vector3(rs.right) * 1.6 + Vector3(rs.normal) * 0.05, _yaw_up(rs))
+		_crouch(mates[1], true)
+		_third(g.point(0.0) - upr * 7.5 + Vector3(rs.normal) * 2.2 + Vector3(rs.right) * 0.8, g.point(0.0) - upr * 1.6)
+		await _frames(3)
+		await _shot("25_teammates_close")
+		_hang_pose(mates[0], false)
+		_crouch(mates[1], false)
+		_park_mates()
+
 	# 20. Each zone's floor skin, first person on its longest plain ramp.
 	for zi in slide.map.zones.size():
 		var zs := {}
@@ -321,8 +372,8 @@ func _hang_pose(p: Player, on: bool) -> void:
 
 
 func _crouch(p: Player, on: bool) -> void:
-	if p._body:
-		p._body.scale.y = 0.65 if on else 1.0
+	p.net_flags = Player.Flag.BRACING if on else 0
+	p._pose_body()
 
 
 func _first_kind(kind: String, min_zone := 0) -> Dictionary:

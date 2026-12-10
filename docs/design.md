@@ -41,8 +41,10 @@ different giant slide.
 - **Surfaces** are how slippery the slide is: wet (the slide), ice (faster), slime (nothing to
   hold: slide only), grip pads (footing). No wet / dry meter.
 - **Moves**: walk / scramble, jump, dive, grab, brace, let go, slide on purpose.
-- Physics-driven characters with a simple active ragdoll for wipeouts. Floppy is funny,
-  but controls must stay readable.
+- **First person like PEAK:** you see your arms and hands reach for holds, grip ridges and
+  ledges, paw at the slide, flail when you slip. Hanging, your view drops below your hands.
+- Teammates are cartoon swimmers (rash vest and swim cap in their colour, goggles) whose limbs
+  follow what they're doing. Later: a floppier active ragdoll for wipeouts.
 
 ## Falling, lives & modes
 **Normal (default): no lives.**
@@ -183,6 +185,7 @@ armbands; cosmetics later. Each map has its own palette.
    Blender prop set (`tools/blender/build_park.py`, 9 water-park props) dressing pools,
    camps, summit and sky
 7. Hardcore mode, second real map (Frozen Flume)
+7b. ✅ First-person arms and hands, cartoon climber bodies for teammates
 8. Art pass, audio, menus, stats screen, Steam page
 
 ## Code map
@@ -199,6 +202,8 @@ armbands; cosmetics later. Each map has its own palette.
 - `tools/blender/build_slide.py` their models → `assets/models/slide/`
 - `scripts/slide/dressing.gd` props per style (GLB models, primitive fallback)
 - `scripts/player.gd` climber: grip, footing vs sliding, grabbing, knocks, network sync
+- `scripts/climber/` Limb (two-joint solver), FirstPersonArms, ClimberBody, Climber helpers
+- `tools/blender/build_climber.py` hands, limb segments, body → `assets/models/climber/`
 - `scripts/hud.gd` debug HUD (map, zone, height, grip, state)
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces
 - `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from

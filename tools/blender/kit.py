@@ -702,7 +702,10 @@ def preview(obj, path, direction=(1.0, -1.25, 0.8)):
         scene.camera = cam
     cam = scene.camera
     d = Vector(direction).normalized()
-    cam.location = d * max(obj.dimensions) * 3.0
+    # Aim at the middle of the model, not its origin (tall models stand on their origin).
+    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    centre = sum(corners, Vector()) / len(corners)
+    cam.location = centre + d * max(obj.dimensions) * 3.0
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)

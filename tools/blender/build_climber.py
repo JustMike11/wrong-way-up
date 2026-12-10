@@ -1,0 +1,214 @@
+"""The climbers: first-person hands and arms, and the body teammates see.
+
+    python3.11 tools/blender/build_climber.py -- [--preview DIR] [names...]
+
+Limb pieces are rigid segments the game bends with a two-joint solver (scripts/climber/limb.gd):
+each starts at its origin (shoulder, elbow, hip, knee) and runs along Godot +Z (Blender -Y),
+so the game can point it at the next joint and stretch it to length.
+
+The hand is Ferrymen's chunky cartoon hand (proportions from its tools/blender/hands.py),
+rebuilt here without a skeleton as two fixed poses, open and gripping. Hand space: wrist at the
+origin, fingers along Godot +Z (Blender -Y), back of the hand up (Godot +Y), thumb to the left
+for a RIGHT hand. The game mirrors it for the left.
+
+Materials named MAT-tint_* are recoloured per player in the game (rash vest, swim cap).
+"""
+
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kit  # noqa: E402  (imports bpy first)
+from build_park import ellipsoid, WHITE  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
+
+SKIN = (0.93, 0.72, 0.56)
+NAVY = (0.08, 0.12, 0.3)
+TINT = (0.95, 0.3, 0.25)   # stand-in colour; the game replaces it
+
+# Ferrymen's hand, in its rig units (characters ~3.3 tall); S scales it to metres, a touch
+# chunky for first person. Theirs: fingers along +Y, palm towards -X, thumb side +Z.
+S = 0.62
+FINGERS = {
+    "Index": ((0.01, 0.155, 0.068), (0.07, 0.047, 0.042), (0.027, 0.025)),
+    "Middle": ((0.01, 0.162, 0.022), (0.076, 0.05, 0.044), (0.028, 0.026)),
+    "Ring": ((0.01, 0.157, -0.024), (0.07, 0.048, 0.042), (0.027, 0.025)),
+    "Little": ((0.01, 0.145, -0.067), (0.056, 0.039, 0.036), (0.024, 0.022)),
+}
+THUMB_ROOT = (-0.014, 0.03, 0.042)
+THUMB_WAY = (-0.3, 0.72, 0.62)
+THUMB_SEGMENTS = (0.09, 0.05, 0.045)
+THUMB_RADII = (0.034, 0.028, 0.026)
+PALM_HALF_THICK = 0.044
+PALM_HALF_WIDE = 0.096
+PALM_END = 0.19
+
+
+def to_ours(v):
+    """Ferrymen hand space -> ours (Blender): fingers -Y, back of hand +Z, thumb +X... but
+    Ferrymen's palm faces -X, so its +X is the back of the hand: that's our +Z."""
+    x, y, z = v
+    return Vector((z * S, -y * S, x * S))
+
+
+def skin():
+    return kit.material("MAT-skin", SKIN, roughness=0.6)
+
+
+def chain(root, way, curl_axis, lengths, radii, curls, mat):
+    """A finger: segments from `root` along `way`, each joint bent by curls[i] (degrees) about
+    `curl_axis`, as tapered tubes with round knuckles."""
+    at = Vector(root)
+    d = Vector(way).normalized()
+    pts = [at.copy()]
+    for length, curl in zip(lengths, curls):
+        d = (Matrix.Rotation(math.radians(curl), 3, curl_axis) @ d).normalized()
+        at = at + d * length
+        pts.append(at.copy())
+    r0, r1 = radii
+    rs = [r0 + (r1 - r0) * i / (len(pts) - 1) for i in range(len(pts))]
+    kit.tube(pts, rs, mat, sides=10, smooth=70)
+    for p, r in zip(pts, rs):
+        ellipsoid(tuple(p), (r, r, r), mat, segments=12, rows=6)
+    return pts
+
+
+def hand(name, finger_curl, thumb_curl, spread=1.0, right=False):
+    mat = skin()
+    # Palm: a rounded slab from the wrist to over the knuckles, and the wrist.
+    ellipsoid((0, -PALM_END * S * 0.55, 0), (PALM_HALF_WIDE * S * 1.05, PALM_END * S * 0.62, PALM_HALF_THICK * S * 1.1), mat,
+              segments=24, rows=12)
+    kit.tube([(0, 0.04, 0), (0, -0.03, 0)], [0.05 * S * 1.1, 0.06 * S], mat, sides=16)
+    # Fingers curl towards the palm (down, -Z): rotate about +X (fingers along -Y).
+    axis = Vector((1, 0, 0))
+    for fname, (knuckle, lengths, radii) in FINGERS.items():
+        k = to_ours(knuckle)
+        k.x *= spread
+        way = Vector((k.x * 0.25 * (spread - 1.0), -1, 0))
+        chain(k, way, axis, [l * S for l in lengths], [r * S for r in radii], finger_curl, mat)
+    # Thumb: from the heel of the hand, out and forward, curling across the palm.
+    root = to_ours(THUMB_ROOT)
+    way = to_ours(THUMB_WAY).normalized()
+    curl_axis = way.cross(Vector((0, 0, -1))).normalized()
+    chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S, THUMB_RADII[2] * S], thumb_curl, mat)
+    if right:
+        # The right hand is the mirror image (built mirrored, rather than mirrored in the game,
+        # where a negative scale renders it inside out). finish() flips the normals back.
+        import bpy
+        bpy.context.view_layer.update()   # parts' matrix_world must include their scale first
+        flip = Matrix.Scale(-1, 4, (1, 0, 0))
+        for part in kit._parts:
+            part.matrix_world = flip @ part.matrix_world
+    return kit.finish(name)
+
+
+OPEN = ((10, 12, 8), (5, 10, 10), 1.15)      # reaching: fingers out, a little spread
+GRIP = ((75, 85, 60), (25, 45, 40), 1.0)      # holding on: fingers hooked right round
+
+
+def hand_open():
+    return hand("hand_open", *OPEN)
+
+
+def hand_grip():
+    return hand("hand_grip", *GRIP)
+
+
+def hand_open_r():
+    return hand("hand_open_r", *OPEN, right=True)
+
+
+def hand_grip_r():
+    return hand("hand_grip_r", *GRIP, right=True)
+
+
+def limb(name, length, r_top, r_mid, r_end, bands=()):
+    """A limb segment along Godot +Z from its origin: a lathed, tapered rod with rounded
+    ends. `bands`: (from, to, radius_add, material) rings (sleeve, sweatband)."""
+    mat = skin()
+    prof = [(0.0, 0.0), (r_top * 0.8, 0.0), (r_top, length * 0.08), (r_mid, length * 0.45), (r_end, length * 0.92),
+            (r_end * 0.8, length), (0.0, length)]
+    obj = kit.lathe(prof, mat, segments=20, smooth=60)
+    obj.rotation_euler = (math.pi / 2, 0, 0)    # lathe Z -> -Y (Godot +Z)
+    for z0, z1, add, bmat in bands:
+        r = r_top + (r_mid - r_top) * min(z0 / (length * 0.45), 1.0) + add
+        band = kit.lathe([(0.0, z0), (r, z0), (r, z1), (0.0, z1)], bmat, segments=20, smooth=60)
+        band.rotation_euler = (math.pi / 2, 0, 0)
+    return kit.finish(name)
+
+
+def upper_arm():
+    vest = kit.material("MAT-tint_vest", TINT, roughness=0.55)
+    return limb("upper_arm", 0.3, 0.06, 0.055, 0.045, bands=[(0.0, 0.09, 0.012, vest)])
+
+
+def forearm():
+    band = kit.material("MAT-sweatband", WHITE, roughness=0.9)
+    return limb("forearm", 0.27, 0.046, 0.05, 0.036, bands=[(0.19, 0.245, 0.006, band)])
+
+
+def thigh():
+    shorts = kit.material("MAT-shorts", NAVY, roughness=0.7)
+    return limb("thigh", 0.42, 0.085, 0.075, 0.055, bands=[(0.0, 0.22, 0.012, shorts)])
+
+
+def shin():
+    """Shin and a bare foot (the foot points forward when the shin hangs straight down)."""
+    mat = skin()
+    prof = [(0.0, 0.0), (0.045, 0.0), (0.055, 0.04), (0.05, 0.2), (0.035, 0.38), (0.03, 0.42), (0.0, 0.42)]
+    obj = kit.lathe(prof, mat, segments=20, smooth=60)
+    obj.rotation_euler = (math.pi / 2, 0, 0)
+    # Foot: at the shin's end (0, -0.42, 0); forward is Godot -Z for a standing body, which for
+    # a shin pointing down (+Z of the segment = down) is the segment's -Y in Godot = Blender -Z.
+    ellipsoid((0, -0.43, -0.07), (0.05, 0.045, 0.12), mat, segments=16, rows=8)
+    return kit.finish("shin")
+
+
+def body():
+    """Torso, hips and head of a climber (no limbs): feet at the origin, 1.8 m tall, facing
+    Godot -Z (Blender +Y). Rash vest and swim cap in the tint colour; goggles on."""
+    sk = skin()
+    vest = kit.material("MAT-tint_vest", TINT, roughness=0.55)
+    cap = kit.material("MAT-tint_cap", TINT, roughness=0.3)
+    shorts = kit.material("MAT-shorts", NAVY, roughness=0.7)
+    lens = kit.material("MAT-goggle_lens", (0.05, 0.25, 0.4), roughness=0.08, metallic=0.4)
+    strap = kit.material("MAT-goggle_strap", (0.1, 0.1, 0.12), roughness=0.5)
+    # Torso (rash vest) and shorts.
+    ellipsoid((0, 0, 1.18), (0.2, 0.13, 0.3), vest)
+    ellipsoid((0, 0, 0.93), (0.18, 0.12, 0.15), shorts)
+    # Neck and head.
+    kit.tube([(0, 0, 1.42), (0, 0, 1.52)], 0.055, sk, sides=12)
+    ellipsoid((0, 0.0, 1.62), (0.12, 0.13, 0.14), sk)
+    # Swim cap: the top of the head, a little proud.
+    prof = [(math.sin(math.pi / 2 * i / 10) * 1.0, math.cos(math.pi / 2 * i / 10)) for i in range(11)]
+    prof = [(0.0, 1.0)] + prof[1:] + [(0.0, 0.0)]
+    c = kit.lathe([(r, z) for r, z in prof[::-1]], cap, segments=28, smooth=60)
+    c.scale = (0.128, 0.138, 0.12)
+    c.location = (0, -0.005, 1.64)
+    # Goggles: two lenses on the face (+Y) and a strap round the head.
+    for x in (-0.045, 0.045):
+        ellipsoid((x, 0.122, 1.635), (0.038, 0.018, 0.028), lens, segments=16, rows=8)
+    t = kit.torus(0.13, 0.008, (0, 0, 1.635), strap, segments=40)
+    t.scale = (1.0, 1.0, 1.0)
+    # Ears and a nose so the face reads.
+    for x in (-0.12, 0.12):
+        ellipsoid((x, 0.0, 1.6), (0.015, 0.03, 0.035), sk, segments=10, rows=6)
+    ellipsoid((0, 0.135, 1.59), (0.02, 0.025, 0.03), sk, segments=10, rows=6)
+    return kit.finish("body")
+
+
+BUILDERS = {
+    "hand_open": hand_open,
+    "hand_grip": hand_grip,
+    "hand_open_r": hand_open_r,
+    "hand_grip_r": hand_grip_r,
+    "upper_arm": upper_arm,
+    "forearm": forearm,
+    "thigh": thigh,
+    "shin": shin,
+    "body": body,
+}
+
+if __name__ == "__main__":
+    kit.run(BUILDERS, "climber")

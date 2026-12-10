@@ -16,7 +16,7 @@ Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam via GodotStea
   host decides must be in `Run.state_text()` so the desync checker covers it.
 - Models are built in code with Blender (`tools/blender/`), never hand-made binaries.
   Build + preview: `python3.11 tools/blender/build_park.py -- --preview /tmp/prev [names]`
-  (or `build_slide.py` for things on the slide)
+  (or `build_slide.py` for things on the slide, `build_climber.py` for hands / limbs / body)
   (pip bpy 4.2 for python3.11). Look at the preview PNGs, fix the script, rebuild, then
   `godot --headless --import`. Blender skills live in `.agents/skills/`.
 
@@ -29,7 +29,7 @@ godot --headless -- --selftest          # scripted grip / slide / camp checks
 godot --headless -- --nettest-host      # network test: run this...
 godot --headless -- --nettest-join=127.0.0.1   # ...and this at the same time
 godot --headless -- --map=big_slide --seed=42 --stepprobe   # try every step solo
-godot -- --shots=/tmp/shots                     # screenshot tour (needs a display; headless box:
+godot -- --shots=/tmp/shots                     # screenshot tour, ~10 min (needs a display; headless box:
   # xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --resolution 1600x900 -- --shots=DIR)
 ```
 Send the user screenshots of visible progress as you build (`--shots`, add viewpoints to
