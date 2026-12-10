@@ -1,26 +1,28 @@
 class_name UiStyle
 extends RefCounted
-## Wrong Way Up's look: one place for the palette, fonts and the Theme every screen uses.
+## Wrong Way Up's look ("Pool Rules", docs/design.md): one place for the palette, fonts, the
+## Theme every menu uses and the pieces the HUD is built from.
 ##
-## Sunny water park, clean and bold. Deep navy ink, sky and pool blues, a sunny yellow for the
-## main action, coral for warnings, cream cards. Fredoka (rounded, chunky) for titles and
-## buttons, Nunito for everything else (both SIL OFL, assets/fonts/). Buttons are "inflatable":
-## a thick darker base that squashes when pressed.
+## Flat and solid. Menus are cream panels with flat colour-block buttons; the HUD and the name
+## plates are solid dark ink chips with cream text and sun-yellow key caps, readable on white
+## walls, yellow stripes and sky alike. No outlines, no bevels, nothing see-through. A button
+## shows its state by colour (hover = ink), keyboard / pad focus is a sky-blue ring. Fredoka for
+## titles and buttons, Nunito ExtraBold for reading (both SIL OFL, assets/fonts/). Colours carry
+## meaning: sun = go / good news, coral = danger, sky = you, pool = teammates.
 
-const INK := Color("13233f")          ## text on light, outlines, dark panels
-const INK_SOFT := Color("2a3d60")
-const MUTED := Color("6b7a90")
+const INK := Color("13233f")          ## text, HUD chips, key caps
+const INK_SOFT := Color("24385c")     ## pressed / hover on ink
+const MUTED := Color("5d6b80")        ## secondary text on cream
+const DIM := Color("9fb0c8")          ## secondary text on ink
 const SKY := Color("3eb8f0")
-const SKY_DEEP := Color("1f86c2")
 const POOL := Color("19c3c9")
 const SUN := Color("ffc83d")          ## the main action
-const SUN_DEEP := Color("e0941a")
 const CORAL := Color("ff5e5b")        ## warnings, low grip, leave
-const CORAL_DEEP := Color("c8393a")
-const CREAM := Color("fff7e8")        ## cards
-const LINE := Color("dfe6ef")
+const CORAL_TEXT := Color("d8403d")   ## coral dark enough to read on cream
+const CREAM := Color("fff7e8")        ## panels
+const SOFT := Color("efe6d3")         ## buttons on a cream panel
+const TRACK := Color(1, 1, 1, 0.16)   ## empty part of a bar on ink
 const WHITE := Color.WHITE
-const GLASS := Color(0.075, 0.137, 0.247, 0.72)   ## HUD backing: navy, see-through
 
 const FONT_DIR := "res://assets/fonts/"
 
@@ -41,73 +43,74 @@ static func display(weight := 700) -> Font:
 	return font("fredoka", weight)
 
 
-static func body(weight := 700) -> Font:
+static func body(weight := 800) -> Font:
 	return font("nunito", weight)
 
 
-## A rounded box.
-static func box(fill: Color, radius := 16, border := Color.TRANSPARENT, border_w := 0, base := Color.TRANSPARENT,
-		base_h := 0) -> StyleBoxFlat:
+## A flat rounded box.
+static func box(fill: Color, radius := 16, px := 0.0, py := 0.0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = fill
 	s.set_corner_radius_all(radius)
 	s.corner_detail = 8
 	s.anti_aliasing = true
-	if border_w > 0:
-		s.border_color = border
-		s.set_border_width_all(border_w)
-	if base_h > 0:
-		# The inflatable base: a thick darker edge underneath.
-		s.border_color = base
-		s.border_width_bottom = base_h
+	s.content_margin_left = px
+	s.content_margin_right = px
+	s.content_margin_top = py
+	s.content_margin_bottom = py
 	return s
 
 
-static func shadowed(s: StyleBoxFlat, size := 18, alpha := 0.22, offset := Vector2(0, 8)) -> StyleBoxFlat:
-	s.shadow_color = Color(INK, alpha)
-	s.shadow_size = size
-	s.shadow_offset = offset
+## The keyboard / pad focus ring: sky blue, just outside the button.
+static func focus_ring(radius := 16) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.draw_center = false
+	s.set_corner_radius_all(radius + 6)
+	s.corner_detail = 8
+	s.border_color = SKY
+	s.set_border_width_all(4)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		s.set_expand_margin(side, 7)
 	return s
 
 
-static func padded(s: StyleBox, x: float, y: float) -> StyleBox:
-	s.content_margin_left = x
-	s.content_margin_right = x
-	s.content_margin_top = y
-	s.content_margin_bottom = y
-	return s
+## A HUD chip: solid ink.
+static func chip(px := 16.0, py := 12.0, radius := 16) -> StyleBoxFlat:
+	return box(INK, radius, px, py)
 
 
-## The theme every menu uses (cards are cream; text is ink).
+## The theme every menu uses (cream panels, ink text, flat buttons).
 static func theme() -> Theme:
 	if _theme:
 		return _theme
 	var t := Theme.new()
-	t.default_font = body(700)
-	t.default_font_size = 22
+	t.default_font = body(800)
+	t.default_font_size = 20
 	t.set_color("font_color", "Label", INK)
-	# Buttons: sunny and inflatable (see button_kind for the others).
-	_button_styles(t, "Button", SUN, SUN_DEEP, INK)
+	_button_styles(t, "Button", SOFT, INK)
 	t.set_font("font", "Button", display(600))
-	t.set_font_size("font_size", "Button", 26)
-	# Inputs.
-	var field := padded(box(WHITE, 12, LINE, 2), 14, 10)
-	var focus := padded(box(WHITE, 12, SKY, 3), 14, 10)
+	t.set_font_size("font_size", "Button", 24)
+	# Inputs: white, a hairline only to show where the field is.
+	var field := box(WHITE, 12, 14, 10)
+	field.border_color = Color("e6dcc7")
+	field.set_border_width_all(2)
+	var focus := field.duplicate() as StyleBoxFlat
+	focus.border_color = SKY
+	focus.set_border_width_all(3)
 	t.set_stylebox("normal", "LineEdit", field)
 	t.set_stylebox("focus", "LineEdit", focus)
-	t.set_stylebox("read_only", "LineEdit", padded(box(Color("f1f4f8"), 12, LINE, 2), 14, 10))
+	t.set_stylebox("read_only", "LineEdit", box(SOFT, 12, 14, 10))
 	t.set_color("font_color", "LineEdit", INK)
+	t.set_color("font_uneditable_color", "LineEdit", MUTED)
 	t.set_color("font_placeholder_color", "LineEdit", MUTED)
-	t.set_color("caret_color", "LineEdit", SKY_DEEP)
+	t.set_color("caret_color", "LineEdit", INK)
 	t.set_color("selection_color", "LineEdit", Color(SKY, 0.35))
+	t.set_font("font", "LineEdit", display(600))
 	t.set_font_size("font_size", "LineEdit", 22)
-	# Panels: cream cards with a soft shadow.
-	t.set_stylebox("panel", "PanelContainer", padded(shadowed(box(CREAM, 24)), 28, 24))
-	t.set_stylebox("panel", "Panel", shadowed(box(CREAM, 24)))
-	# Tooltips.
-	t.set_stylebox("panel", "TooltipPanel", padded(box(INK, 10), 10, 6))
-	t.set_color("font_color", "TooltipLabel", WHITE)
-	# Scroll bars: slim.
+	t.set_stylebox("panel", "PanelContainer", box(CREAM, 22, 28, 26))
+	t.set_stylebox("panel", "Panel", box(CREAM, 22))
+	t.set_stylebox("panel", "TooltipPanel", box(INK, 10, 10, 6))
+	t.set_color("font_color", "TooltipLabel", CREAM)
 	t.set_stylebox("scroll", "VScrollBar", box(Color(INK, 0.06), 6))
 	t.set_stylebox("grabber", "VScrollBar", box(Color(INK, 0.25), 6))
 	t.set_stylebox("grabber_highlight", "VScrollBar", box(Color(INK, 0.4), 6))
@@ -116,82 +119,143 @@ static func theme() -> Theme:
 	return t
 
 
-static func _button_styles(t: Theme, type: String, fill: Color, base: Color, text: Color) -> void:
-	var normal := padded(box(fill, 16, Color.TRANSPARENT, 0, base, 6), 24, 10)
-	var hover := padded(box(fill.lightened(0.12), 16, Color.TRANSPARENT, 0, base, 6), 24, 10)
-	var pressed := padded(box(fill.darkened(0.05), 16, Color.TRANSPARENT, 0, base, 2), 24, 10)
-	pressed.content_margin_top += 4       # squashes down
-	var disabled := padded(box(Color("e6eaf0"), 16, Color.TRANSPARENT, 0, Color("c7cfda"), 6), 24, 10)
-	var focus := box(Color.TRANSPARENT, 18, Color(WHITE, 0.9), 3)
-	focus.expand_margin_left = 3
-	focus.expand_margin_right = 3
-	focus.expand_margin_top = 3
-	focus.expand_margin_bottom = 3
-	t.set_stylebox("normal", type, normal)
-	t.set_stylebox("hover", type, hover)
-	t.set_stylebox("pressed", type, pressed)
-	t.set_stylebox("hover_pressed", type, pressed)
-	t.set_stylebox("disabled", type, disabled)
-	t.set_stylebox("focus", type, focus)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		t.set_color(state, type, text)
-	t.set_color("font_disabled_color", type, Color("9aa6b6"))
+## Flat buttons: `fill` normally, ink when hovered or pressed, a sky ring when focused.
+static func _button_styles(t: Theme, type: String, fill: Color, text: Color, hover_text := CREAM) -> void:
+	var hover_fill := INK if fill != INK else INK_SOFT
+	t.set_stylebox("normal", type, box(fill, 16, 22, 12))
+	t.set_stylebox("hover", type, box(hover_fill, 16, 22, 12))
+	t.set_stylebox("pressed", type, box(INK_SOFT, 16, 22, 12))
+	t.set_stylebox("hover_pressed", type, box(INK_SOFT, 16, 22, 12))
+	t.set_stylebox("disabled", type, box(Color(fill, 0.45), 16, 22, 12))
+	t.set_stylebox("focus", type, focus_ring())
+	t.set_color("font_color", type, text)
+	t.set_color("font_focus_color", type, text)
+	for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(state, type, hover_text)
+	t.set_color("font_disabled_color", type, Color(INK, 0.35))
 
 
-## A button: "primary" (sun), "secondary" (white), "danger" (coral), "ghost" (flat), "sky".
-static func button(text: String, kind := "primary", size := 26) -> Button:
+## A button. Kinds: "primary" (sun, the one main action), "soft" (on a cream panel),
+## "cream" (on the 3D world), "dark" (ink), "danger" (soft, coral text).
+static func button(text: String, kind := "soft", size := 24, arrow := false) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", size)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var colours := {"primary": [SUN, SUN_DEEP, INK], "secondary": [WHITE, Color("c9d4e2"), INK],
-		"danger": [CORAL, CORAL_DEEP, WHITE], "sky": [SKY, SKY_DEEP, WHITE], "ghost": [Color(WHITE, 0.0), Color(WHITE, 0.0), INK]}
-	if kind != "primary":
-		var c: Array = colours.get(kind, colours.secondary)
-		var t := Theme.new()
-		_button_styles(t, "Button", c[0], c[1], c[2])
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-			b.add_theme_stylebox_override(state, t.get_stylebox(state, "Button"))
-		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(state, c[2])
-		if kind == "ghost":
-			b.add_theme_color_override("font_hover_color", SKY_DEEP)
+	var c: Array = {"primary": [SUN, INK], "soft": [SOFT, INK], "cream": [CREAM, INK], "dark": [INK, CREAM],
+		"danger": [SOFT, CORAL_TEXT]}.get(kind, [SOFT, INK])
+	var t := Theme.new()
+	_button_styles(t, "Button", c[0], c[1])
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(state, t.get_stylebox(state, "Button"))
+	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color",
+			"font_disabled_color"]:
+		b.add_theme_color_override(state, t.get_color(state, "Button"))
+	b.add_theme_font_override("font", display(600))
+	if arrow:
+		var a := Arrow.new()
+		a.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		a.offset_left = -46
+		a.offset_right = -20
+		a.offset_top = -13
+		a.offset_bottom = 13
+		a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(a)
 	return b
 
 
 ## A label in a font, size and colour.
-static func label(text: String, size := 22, colour := INK, display_font := false, weight := 700) -> Label:
+static func label(text: String, size := 20, colour := INK, display_font := false, weight := 800) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", display(weight) if display_font else body(weight))
+	l.add_theme_font_override("font", display(700 if weight >= 700 else 600) if display_font else body(weight))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", colour)
 	return l
 
 
-## A HUD label: white with a soft dark outline, readable over a bright sky or a white slide.
-static func hud_label(text: String, size := 22, display_font := false, weight := 800) -> Label:
-	var l := label(text, size, WHITE, display_font, weight)
-	l.add_theme_color_override("font_outline_color", Color(INK, 0.55))
-	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_shadow_color", Color(INK, 0.35))
-	l.add_theme_constant_override("shadow_offset_y", 2)
+## A font with extra space between letters (for small capitals).
+static func spaced(f: Font, px: int) -> FontVariation:
+	var key := "%s+%d" % [f.resource_path, px]
+	if not _fonts.has(key):
+		var v := FontVariation.new()
+		v.base_font = f
+		v.spacing_glyph = px
+		_fonts[key] = v
+	return _fonts[key]
+
+
+## Small spaced capitals ("ZONE 2 OF 5").
+static func caps(text: String, colour := MUTED, size := 13) -> Label:
+	var l := label(text.to_upper(), size, colour)
+	l.add_theme_font_override("font", spaced(body(800), maxi(1, size / 6)))
 	return l
 
 
-## A see-through navy pill for the HUD.
-static func glass(radius := 18, px := 16.0, py := 8.0) -> StyleBoxFlat:
-	return padded(box(GLASS, radius), px, py) as StyleBoxFlat
+## A key cap: sun on ink (the HUD) or ink on cream (menus).
+static func key_cap(name: String, on_dark := true, size := 17) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(SUN if on_dark else INK, 9, 8, 2))
+	var l := label(name, size, INK if on_dark else CREAM, true, 700)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = 18
+	p.add_child(l)
+	return p
 
 
-## BBCode for a key cap ("E", "Space"), for RichTextLabels.
-static func key(name: String) -> String:
-	return "[bgcolor=#ffffff][color=#13233f][b] %s [/b][/color][/bgcolor]" % name
+## A HUD prompt chip: key cap + words. `key` may be "" for words alone.
+static func prompt(key: String, text: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", chip(10 if key != "" else 18, 9, 14))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	p.add_child(row)
+	if key != "":
+		row.add_child(key_cap(key))
+	var l := label(text, 20, CREAM)
+	row.add_child(l)
+	if key != "":
+		var pad := Control.new()
+		pad.custom_minimum_size.x = 6
+		row.add_child(pad)
+	return p
 
 
-## Turn "[E] Grab ridge · Space pull up" style prompts into key caps.
-static func keycaps(text: String) -> String:
-	var out := text
-	for k in ["[E]", "[Space]", "[Q]", "[F]", "[C]", "[R]", "[Shift]", "[Esc]", "[LMB]", "[RMB]", "[A/D]", "[F1]"]:
-		out = out.replace(k, key(k.trim_prefix("[").trim_suffix("]")))
-	return out
+## A colour square (a player's colour).
+static func dot(colour: Color, size := 14.0) -> Panel:
+	var d := Panel.new()
+	d.custom_minimum_size = Vector2(size, size)
+	d.add_theme_stylebox_override("panel", box(colour, 4))
+	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return d
+
+
+## The four-colour brand stripe (sky, pool, sun, coral).
+static func stripe(height := 10.0) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	row.custom_minimum_size.y = height
+	for c in [SKY, POOL, SUN, CORAL]:
+		var r := ColorRect.new()
+		r.color = c
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(r)
+	return row
+
+
+## A right-pointing arrow in the button's current text colour.
+class Arrow extends Control:
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var b := get_parent() as Button
+		var c := UiStyle.INK
+		if b:
+			var hot := b.is_hovered() or b.button_pressed or b.get_draw_mode() == BaseButton.DRAW_PRESSED
+			c = b.get_theme_color("font_hover_color" if hot else "font_color")
+		var h := size.y * 0.5
+		var w := size.x
+		draw_polyline(PackedVector2Array([Vector2(w * 0.15, h), Vector2(w * 0.85, h)]), c, 3.4, true)
+		draw_polyline(PackedVector2Array([Vector2(w * 0.55, h - 7), Vector2(w * 0.85, h), Vector2(w * 0.55, h + 7)]), c, 3.4, true)

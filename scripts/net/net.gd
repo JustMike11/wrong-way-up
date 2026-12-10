@@ -24,7 +24,8 @@ const STEAM_APP_ID := 480
 const LOBBY_TYPE_FRIENDS_ONLY := 1
 const STEAM_INIT_OK := 0
 const ENTER_RESPONSE_SUCCESS := 1
-const COLOURS := [Color(1.0, 0.35, 0.3), Color(0.3, 0.6, 1.0), Color(1.0, 0.8, 0.2), Color(0.45, 0.85, 0.4)]
+## Player colours, from the UI palette (coral, sky, sun, pool).
+const COLOURS := [Color("ff5e5b"), Color("3eb8f0"), Color("ffc83d"), Color("19c3c9")]
 
 var port := DEFAULT_PORT
 var backend: int = Backend.OFFLINE
@@ -159,6 +160,31 @@ func _rq_profile(profile: Dictionary) -> void:
 		return
 	roster[peer] = {"name": String(profile.get("name", "Player")).left(20), "colour": _free_colour(),
 		"look": Cosmetics.clean(profile.get("look", {}))}
+	_ev_roster.rpc(roster, lobby_settings)
+
+
+## Tell everyone my name or look changed (from the lobby's wardrobe).
+func update_profile() -> void:
+	if not is_online():
+		return
+	var profile := {"name": my_name, "look": Cosmetics.saved_look()}
+	if is_host():
+		_host_update(1, profile)
+	else:
+		_rq_update.rpc_id(1, profile)
+
+
+@rpc("any_peer", "reliable")
+func _rq_update(profile: Dictionary) -> void:
+	if is_host():
+		_host_update(multiplayer.get_remote_sender_id(), profile)
+
+
+func _host_update(peer: int, profile: Dictionary) -> void:
+	if in_run or not roster.has(peer):
+		return
+	roster[peer].name = String(profile.get("name", "Player")).left(20)
+	roster[peer].look = Cosmetics.clean(profile.get("look", {}))
 	_ev_roster.rpc(roster, lobby_settings)
 
 

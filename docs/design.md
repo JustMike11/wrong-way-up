@@ -222,6 +222,24 @@ teal inflatables → weathered navy, colourful props, sunny at the bottom turnin
 the summit. Chunky cartoon swimmers in a lot of silly swimwear and costumes (see Cosmetics).
 Each map has its own palette.
 
+## UI ✅ ("Pool Rules", approved on the design canvas)
+The UI takes its cues from water-park signs: lifeguard reds, pool depth markers, lane ropes,
+rule signs. Flat and solid: no outlines, no bevels, nothing see-through.
+- Palette: ink #13233f, cream #fff7e8, sun #ffc83d (go, main action, good news), coral
+  #ff5e5b (danger, low grip, leave), sky #3eb8f0 (you, focus, progress), pool #19c3c9
+  (teammates). Player colours are coral, sky, sun, pool.
+- Type: Fredoka for titles and buttons, Nunito ExtraBold for reading (SIL OFL).
+- Logo: the pool-rules sign, "NO CLIMBING UP THE SLIDE" with NO struck out, WRONG WAY UP with
+  UP on a tilted yellow sticker. The only thing with a thick border, because it's a sign.
+  App icon later: a rescue ring with an up arrow.
+- Menus: cream panels, flat colour-block buttons (hover = ink, focus = sky ring), the four-colour
+  stripe as a header. The menu shows the map's real slide behind it with you in the pool.
+- HUD: solid ink chips with cream text and sun key caps, readable on white walls, yellow stripes
+  and sky. Height as a depth marker (big numerals on white tiles) with one bar and camp flags;
+  team list shows a tag only when something's up (carried, out of grip, wiped out, summit).
+- Name plates: the same ink chip over teammates' heads with their colour and distance, drawn on
+  the HUD so they keep their size on screen.
+
 ## Build order
 0. ✅ Repo scaffold: map framework (MapDef / ZoneDef / registry), seeded greybox slide
    builder, first-person player with grip, wetness and slide-back, camps as checkpoints,
@@ -249,7 +267,8 @@ Each map has its own palette.
 7b. ✅ First-person arms and rigged hands, cartoon climber bodies for teammates
 7c. ✅ Cosmetics: new cartoon body; swimwear, costumes, hats, faces, armbands found in presents;
    changing hut at the start
-8. Art pass, audio, menus, stats screen, Steam page
+8. Art pass, audio, stats screen, Steam page. ✅ UI: menus, lobby, HUD, name plates, pause,
+   wardrobe restyled (see UI)
 
 ## Code map
 - `scripts/main.gd` boots: menu / lobby, starts runs, test modes
@@ -259,7 +278,8 @@ Each map has its own palette.
 - `scripts/game/prizes.gd` presents on the climb; `scripts/climber/cosmetics.gd` the catalogue
   and your saved wardrobe; `scripts/ui/wardrobe.gd` the changing hut screen
 - `tools/blender/build_cosmetics.py` outfits, hats, faces, armbands, present, hut → `assets/models/cosmetics/`
-- `scripts/ui/menu.gd` main menu and lobby
+- `scripts/ui/menu.gd` main menu and lobby; `menu_backdrop.gd` the slide behind it;
+  `logo.gd` the logo; `ui_style.gd` palette, fonts, theme and HUD pieces
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
 - `scripts/slide/water.gd` + shaders: water surfaces, waterfalls, spray
@@ -273,7 +293,8 @@ Each map has its own palette.
   ClimberBody, Climber helpers
 - `tools/blender/build_climber.py` hands, first-person limb segments, the skinned body
   (`body_rig`), head → `assets/models/climber/`
-- `scripts/hud.gd` debug HUD (map, zone, height, grip, state)
+- `scripts/hud.gd` the HUD: where you are, team, prompts, grip, held item, banner, name
+  plates, pause
 - `scripts/slide/slide_builder.gd` builds any MapDef + seed into a course from pieces
 - `scripts/slide/grab_line.gd` a ridge or ledge lip you can hang from
 - `scripts/maps/` MapDef, ZoneDef, Surfaces (shared surface rules), Maps registry

@@ -60,6 +60,10 @@ func _ready() -> void:
 			var ub := UiBgShots.new()
 			ub.out_dir = String(args["uibgshots"]) if args["uibgshots"] is String else "/tmp/uibg"
 			add_child(ub)
+		if args.has("uishots"):
+			var us := UiShots.new()
+			us.out_dir = String(args["uishots"]) if args["uishots"] is String else "/tmp/ui"
+			add_child(us)
 		if args.has("lookshots"):
 			var ls := LookShots.new()
 			ls.out_dir = String(args["lookshots"]) if args["lookshots"] is String else "/tmp/looks"
@@ -115,7 +119,7 @@ func _clear() -> void:
 ## screenshot tour keep the fixed size.
 func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest") \
-			or args.has("armshots") or args.has("hazardshots") or args.has("messshots") or args.has("courseshots") or args.has("lookshots") or args.has("uibgshots"):
+			or args.has("armshots") or args.has("hazardshots") or args.has("messshots") or args.has("courseshots") or args.has("lookshots") or args.has("uibgshots") or args.has("uishots"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 

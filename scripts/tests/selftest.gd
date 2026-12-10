@@ -537,6 +537,36 @@ func _look_tests(results: Dictionary, a: Player, b: Player) -> void:
 	a.use_input = was_input
 	a.reset_intent()
 	run.request_look(Cosmetics.DEFAULT_LOOK, a)
+
+	# The HUD: a row for each teammate with their height, name plates, prompts as key + words.
+	var hud: Node = null
+	for child in run.get_children():
+		if child is CanvasLayer and child.has_method("prompt_pairs"):
+			hud = child
+	await _frames(2)
+	var row_ok := false
+	if hud and hud._rows.has(b.owner_peer):
+		row_ok = String(hud._rows[b.owner_peer].height.text).ends_with(" m")
+	results["ui: the HUD lists teammates, with plates and key prompts"] = hud != null and row_ok \
+		and hud._plates != null and hud.prompt_pairs(a) is Array
+
+	# The menu: logo, the map's slide behind it, and the wardrobe without a run.
+	var menu: CanvasLayer = preload("res://scripts/ui/menu.gd").new()
+	get_tree().root.add_child(menu)
+	await _frames(3)
+	var built: bool = menu._backdrop.find_children("*", "SlideBuilder", true, false).size() == 1 \
+		and menu.find_children("*", "Logo", true, false).size() == 1
+	menu.open_wardrobe()
+	await _frames(2)
+	var saved_before: String = Cosmetics.saved_look().outfit
+	var w_open: bool = menu._wardrobe != null
+	if w_open:
+		menu._wardrobe._step("outfit", 1)
+		menu._wardrobe.close()
+	await _frames(2)
+	results["ui: the menu builds, and its wardrobe saves your look"] = built and w_open \
+		and menu._wardrobe == null and Cosmetics.saved_look().outfit != saved_before
+	menu.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
 	await _frames(2)
 

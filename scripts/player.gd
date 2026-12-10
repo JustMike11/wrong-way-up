@@ -182,18 +182,11 @@ func _ready() -> void:
 		_make_body()
 
 
-## The body other players see (scripts/climber/climber_body.gd), and a name tag.
+## The body other players see (scripts/climber/climber_body.gd). Name plates are drawn by
+## the HUD (hud.gd NamePlates), so they keep their size on screen.
 func _make_body() -> void:
 	_body = ClimberBody.new(self)
 	add_child(_body)
-	var tag := Label3D.new()
-	tag.text = display_name
-	tag.position.y = 2.2
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.font_size = 48
-	tag.outline_size = 10
-	tag.modulate = colour.lightened(0.3)
-	add_child(tag)
 
 
 func max_grip() -> float:

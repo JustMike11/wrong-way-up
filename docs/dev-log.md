@@ -377,3 +377,22 @@
   brand sheet) are on a design canvas for the user to approve first.
 - Run.make_environment() is static now (the menu will show the real slide behind it).
 - `--uibgshots=DIR`: clean backgrounds (no HUD) for mockups.
+
+## 2026-12-10 — 0.20 New UI: "Pool Rules" (designed and approved first)
+- Design canvas, two rounds of review: water-park signage direction, three logo options (the
+  pool-rules sign won), outline options (no outlines won), simpler HUD.
+- UiStyle rewritten: flat buttons (hover = ink, focus = sky ring), ink HUD chips, sun key caps,
+  spaced capitals, the four-colour stripe, a drawn arrow for buttons.
+- HUD rebuilt: zone / time / depth-marker height / progress bar with camp flags; banner;
+  teammates with tags only when something's up; key-cap prompts (prompt_pairs); grip in ten
+  segments (coral when low); held-item chip; Esc hint; pause with the controls list.
+- Name plates moved from Label3D to the HUD (NamePlates), same size on screen.
+- Menu: logo (scripts/ui/logo.gd), the map's slide behind it with you in the pool
+  (menu_backdrop.gd), map picker with seed, Join by IP opens an inline field, your climber card
+  with Change look (wardrobe now works from the menu; Net.update_profile tells the lobby).
+- Lobby: roster, map cards, seed, Leave / Change look / Start climb, Invite Steam friends.
+- Wardrobe restyled. Player colours now match the palette.
+- `--uishots=DIR`: HUD, low grip + ball, pause, menu, lobby, wardrobe.
+- Tests: selftest (+ HUD lists teammates with plates and prompts; menu builds and its wardrobe
+  saves your look), maptest and net test PASS.
+

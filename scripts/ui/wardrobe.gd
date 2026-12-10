@@ -11,8 +11,9 @@ signal closed
 
 const SWATCH := Vector2(30, 30)
 
-var run: Node
-var player: Player
+var run: Node                ## null in the menu
+var player: Player           ## null in the menu
+var colour := UiStyle.SKY
 var look := {}
 var _mannequin: ClimberBody
 var _scroll: ScrollContainer
@@ -23,18 +24,25 @@ var _t := 0.0
 func setup(r: Node, p: Player) -> void:
 	run = r
 	player = p
+	colour = p.colour
 	look = Cosmetics.clean(p.look)
+
+
+## From the menu: no run, no climber; Done just saves the look.
+func setup_menu(c: Color, l: Dictionary) -> void:
+	colour = c
+	look = Cosmetics.clean(l)
 
 
 func _ready() -> void:
 	layer = 20
-	player.use_input = false
-	player.reset_intent()
+	if player:
+		player.use_input = false
+		player.reset_intent()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var theme := Theme.new()
-	theme.default_font_size = 22
+	var theme := UiStyle.theme()
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.05, 0.1, 0.55)
+	dim.color = Color(UiStyle.INK, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
@@ -66,7 +74,7 @@ func _ready() -> void:
 	cam.fov = 30
 	vp.add_child(cam)
 	cam.look_at_from_position(Vector3(0, 1.2, -4.2), Vector3(0, 1.05, 0))
-	_mannequin = ClimberBody.new(null, player.colour, look)
+	_mannequin = ClimberBody.new(null, colour, look)
 	vp.add_child(_mannequin)
 
 	# The menu, down the left.
@@ -77,11 +85,7 @@ func _ready() -> void:
 	panel.offset_top = 24
 	panel.offset_bottom = -24
 	panel.custom_minimum_size.x = 560
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.11, 0.12, 0.14, 0.95)
-	style.set_content_margin_all(16)
-	style.set_corner_radius_all(8)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CREAM, 22, 24, 22))
 	add_child(panel)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,13 +129,10 @@ func _changed() -> void:
 func _rebuild() -> void:
 	for child in _rows.get_children():
 		child.queue_free()
-	var title := Label.new()
-	title.text = "Changing Hut"
-	title.add_theme_font_size_override("font_size", 36)
-	_rows.add_child(title)
-	var found := Label.new()
-	found.text = "Found %d of %d · more in presents on the climb" % [Cosmetics.unlocked().size(), Cosmetics.ITEMS.size()]
-	found.modulate = Color(1, 1, 1, 0.7)
+	_rows.add_child(UiStyle.stripe(8))
+	_rows.add_child(UiStyle.label("Changing Hut", 40, UiStyle.INK, true))
+	var found := UiStyle.label("Found %d of %d · more in presents on the climb" % [Cosmetics.unlocked().size(),
+		Cosmetics.ITEMS.size()], 15, UiStyle.MUTED, false, 700)
 	_rows.add_child(found)
 	for slot in Cosmetics.SLOTS:
 		var all := Cosmetics.slot_items(slot)
@@ -156,9 +157,10 @@ func _rebuild() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
 	_rows.add_child(buttons)
-	for entry in [["Randomise", randomise], ["Done", close]]:
-		var b := Button.new()
-		b.text = "  %s  " % entry[0]
+	for entry in [["Randomise", randomise, "soft"], ["Done", close, "primary"]]:
+		var b := UiStyle.button(entry[0], entry[2], 22)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size.x = 170
 		b.pressed.connect(entry[1])
 		buttons.add_child(b)
 
@@ -167,22 +169,18 @@ func _rebuild() -> void:
 func _picker(label: String, ids: Array, names: Array, current: Variant, choose: Callable, extra := "") -> void:
 	var row := HBoxContainer.new()
 	_rows.add_child(row)
-	var title := Label.new()
-	title.text = label
+	var title := UiStyle.label(label, 17, UiStyle.INK)
 	title.custom_minimum_size.x = 120.0
 	row.add_child(title)
 	var at := maxi(ids.find(current), 0)
-	var back := Button.new()
-	back.text = " ◀ "
+	var back := _arrow_button("◀")
 	back.pressed.connect(func(): choose.call(ids[(at - 1 + ids.size()) % ids.size()]))
 	row.add_child(back)
-	var value := Label.new()
-	value.text = String(names[at]) + extra
+	var value := UiStyle.label(String(names[at]) + extra, 19, UiStyle.INK, true, 600)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(value)
-	var on := Button.new()
-	on.text = " ▶ "
+	var on := _arrow_button("▶")
 	on.pressed.connect(func(): choose.call(ids[(at + 1) % ids.size()]))
 	row.add_child(on)
 
@@ -190,9 +188,7 @@ func _picker(label: String, ids: Array, names: Array, current: Variant, choose: 
 ## A row of colour swatches, the current one outlined. For a part (`own`), the first swatch is
 ## "as it comes" (no colour of your own).
 func _swatches(label: String, colours: Array, current: Color, own: bool, choose: Callable) -> void:
-	var title := Label.new()
-	title.text = label
-	_rows.add_child(title)
+	_rows.add_child(UiStyle.caps(label, UiStyle.MUTED, 12))
 	var flow := HFlowContainer.new()
 	_rows.add_child(flow)
 	var options: Array = colours.duplicate()
@@ -202,13 +198,13 @@ func _swatches(label: String, colours: Array, current: Color, own: bool, choose:
 		var swatch := Button.new()
 		swatch.custom_minimum_size = SWATCH
 		var style := StyleBoxFlat.new()
-		style.bg_color = colour if colour != null else Color(0.3, 0.3, 0.32)
-		style.set_corner_radius_all(5)
+		style.bg_color = colour if colour != null else UiStyle.SOFT
+		style.set_corner_radius_all(7)
 		var on: bool = (colour == null and current == Color.TRANSPARENT) \
 			or (colour != null and (colour as Color).is_equal_approx(current))
 		if on:
 			style.set_border_width_all(3)
-			style.border_color = Color.WHITE
+			style.border_color = UiStyle.INK
 		for state in ["normal", "hover", "pressed", "focus"]:
 			swatch.add_theme_stylebox_override(state, style)
 		if colour == null:
@@ -232,11 +228,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func close() -> void:
 	Cosmetics.save_look(look)
-	run.request_look(look, player)
-	player.use_input = true
-	player.reset_intent()
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if player:
+		run.request_look(look, player)
+		player.use_input = true
+		player.reset_intent()
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 	queue_free()
 
@@ -245,3 +242,15 @@ func close() -> void:
 func _step(slot: String, dir: int) -> void:
 	var mine := Cosmetics.slot_items(slot).filter(func(id): return Cosmetics.owns(id))
 	set_value(mine[posmod(mine.find(look[slot]) + dir, mine.size())], slot)
+
+
+func _arrow_button(text: String) -> Button:
+	var b := UiStyle.button(text, "dark", 15)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(38, 38)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var st := b.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		st.set_content_margin_all(0)
+		st.set_corner_radius_all(10)
+		b.add_theme_stylebox_override(state, st)
+	return b
