@@ -319,3 +319,9 @@
   worn, a mate changes into the banana suit, the hut opens the wardrobe. Net test + the client
   grabs a present, the host sees them wearing it, states agree. Tests use their own wardrobe
   files. All PASS. `--lookshots=DIR`: a line-up in silly looks, hut, present, wardrobe, ~1 min.
+
+## 2026-12-10 — 0.15b Body fixes after feedback
+- Hands hung palms-forward (backs of the hands to the body), which read as back to front:
+  relaxed poses now turn the palms in to the legs; gripping poses keep backs of the hands out.
+- Elbow and knee knobs on the upper segments, so bent joints stay round (no action-figure gaps).
+- Thicker thighs and calves. `--lookshots` adds back and side views of the line-up.

@@ -312,10 +312,13 @@ def hand_grip_l():
     return hand("hand_grip_l", *GRIP, left=True)
 
 
-def limb(name, length, r_top, r_mid, r_end, bands=()):
+def limb(name, length, r_top, r_mid, r_end, bands=(), knob=0.0):
     """A limb segment along Godot +Z from its origin: a lathed, tapered rod with rounded
-    ends. `bands`: (from, to, radius_add, material) rings (sleeve, sweatband)."""
+    ends. `bands`: (from, to, radius_add, material) rings (sleeve, sweatband). `knob`: a ball
+    of that radius at the far end (elbow / knee), so the joint stays round when it bends."""
     mat = skin()
+    if knob > 0.0:
+        ellipsoid((0, -length, 0), (knob, knob, knob), mat, segments=18, rows=9)
     prof = [(0.0, 0.0), (r_top * 0.8, 0.0), (r_top, length * 0.08), (r_mid, length * 0.45), (r_end, length * 0.92),
             (r_end * 0.8, length), (0.0, length)]
     obj = kit.lathe(prof, mat, segments=20, smooth=60)
@@ -327,10 +330,12 @@ def limb(name, length, r_top, r_mid, r_end, bands=()):
     return kit.finish(name)
 
 
-def sleeve(name, length, r_top, r_mid, r_end, rib=False):
+def sleeve(name, length, r_top, r_mid, r_end, rib=False, knob=0.0):
     """A limb segment in a long rash-vest sleeve (MAT-tint_vest), with a ribbed cuff at the end
     for the forearm. Only sleeves show in first person: no joins between bare skin pieces."""
     vest = kit.material("MAT-tint_vest", TINT, roughness=0.6)
+    if knob > 0.0:
+        ellipsoid((0, -length, 0), (knob, knob, knob), vest, segments=18, rows=9)
     prof = [(0.0, 0.0), (r_top * 0.85, 0.0), (r_top, length * 0.08), (r_mid, length * 0.5), (r_end, length * 0.9),
             (r_end * 0.85, length), (0.0, length)]
     obj = kit.lathe(prof, vest, segments=24, smooth=60)
@@ -346,7 +351,7 @@ def sleeve(name, length, r_top, r_mid, r_end, rib=False):
 
 
 def upper_arm():
-    return sleeve("upper_arm", 0.3, 0.076, 0.068, 0.058)
+    return sleeve("upper_arm", 0.3, 0.076, 0.068, 0.06, knob=0.062)
 
 
 def forearm():
@@ -354,7 +359,7 @@ def forearm():
 
 
 def upper_arm_bare():
-    return limb("upper_arm_bare", 0.3, 0.074, 0.066, 0.056)
+    return limb("upper_arm_bare", 0.3, 0.074, 0.066, 0.058, knob=0.06)
 
 
 def forearm_bare():
@@ -364,18 +369,18 @@ def forearm_bare():
 def thigh():
     """Thigh with a shorts leg on it (MAT-shorts: navy, or recoloured by the outfit)."""
     shorts = kit.material("MAT-shorts", NAVY, roughness=0.7)
-    return limb("thigh", 0.42, 0.112, 0.098, 0.07, bands=[(0.0, 0.19, 0.014, shorts)])
+    return limb("thigh", 0.42, 0.125, 0.108, 0.08, bands=[(0.0, 0.19, 0.014, shorts)], knob=0.082)
 
 
 def thigh_bare():
-    return limb("thigh_bare", 0.42, 0.112, 0.098, 0.07)
+    return limb("thigh_bare", 0.42, 0.125, 0.108, 0.08, knob=0.082)
 
 
 def shin():
     """Shin, a bit of calf, and a big bare cartoon foot (pointing forward when the shin hangs
     straight down)."""
     mat = skin()
-    prof = [(0.0, 0.0), (0.062, 0.0), (0.072, 0.05), (0.074, 0.14), (0.056, 0.3), (0.046, 0.4), (0.04, 0.42),
+    prof = [(0.0, 0.0), (0.072, 0.0), (0.082, 0.06), (0.084, 0.15), (0.062, 0.3), (0.05, 0.4), (0.044, 0.42),
             (0.0, 0.42)]
     obj = kit.lathe(prof, mat, segments=20, smooth=60)
     obj.rotation_euler = (math.pi / 2, 0, 0)

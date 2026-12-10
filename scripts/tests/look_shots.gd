@@ -58,6 +58,8 @@ func _ready() -> void:
 	var mid := base + Vector3(-1.0, 1.0, -4.0)
 	await _shot("lineup", mid + Vector3(0, 0.6, 7.5), mid)
 	await _shot("lineup_left", mid + Vector3(-2.6, 0.4, 3.2), mid + Vector3(-3.0, 0.1, 0))
+	await _shot("lineup_back", mid + Vector3(0, 0.8, -6.5), mid)
+	await _shot("lineup_side", mid + Vector3(-9.5, 0.3, 1.5), mid + Vector3(-3.5, 0, 0))
 	await _shot("lineup_right", mid + Vector3(2.6, 0.4, 3.2), mid + Vector3(3.0, 0.1, 0))
 	# The changing hut and a present.
 	var hut_front: Vector3 = run.hut.to_global(Vector3(0, 1.3, -4.0))

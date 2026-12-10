@@ -124,11 +124,13 @@ func pose(f: int, delta: float) -> void:
 	var drop := 0.0
 	var hands: Array[Vector3] = []
 	var feet: Array[Vector3] = []
+	var palms_in := true   # relaxed: palms face your legs; gripping something: backs of the hands out
 	var grip := false
 	var ball := _holding_ball()
 	for side: float in [-1.0, 1.0]:
 		var swing := sin(_phase + (0.0 if side < 0 else PI))
 		if f & Player.Flag.CARRYING:
+			palms_in = false
 			hands.append(Vector3(side * 0.2, 2.1, -0.05))       # arms up, holding a mate overhead
 			feet.append(Vector3(side * 0.16, 0.03 + maxf(0.0, swing) * 0.08, -0.2 * swing))
 			grip = true
@@ -140,10 +142,12 @@ func pose(f: int, delta: float) -> void:
 			feet.append(Vector3(side * 0.11, 0.03 + maxf(0.0, swing) * 0.1, -0.25 * swing * clampf(_speed / 4.0, 0.0, 1.0)))
 			grip = true
 		elif f & Player.Flag.HANGING:
+			palms_in = false
 			hands.append(Vector3(side * 0.2, 2.02, -0.22))
 			feet.append(Vector3(side * 0.13, 0.04 + 0.05 * sin(_t * 3.0 + side), 0.08))
 			grip = true
 		elif f & Player.Flag.BRACING:
+			palms_in = false
 			drop = 0.28
 			hands.append(Vector3(side * 0.2, 0.72, -0.3))
 			feet.append(Vector3(side * 0.24, 0.02, 0.05))
@@ -167,7 +171,8 @@ func pose(f: int, delta: float) -> void:
 		_arms[i].position = Vector3(SHOULDER.x * side, SHOULDER.y - drop, SHOULDER.z)
 		_legs[i].position = Vector3(HIP.x * side, HIP.y - drop, HIP.z)
 		var hand_fwd := (hands[i] - _arms[i].position).normalized()
-		_arms[i].solve(hands[i], Vector3(side * 0.6, -0.5, 0.6), Limb._along(hand_fwd, Vector3(0, 0, 1)))
+		var back := Vector3(side, 0.0, 0.25) if palms_in else Vector3(0, 0, 1)
+		_arms[i].solve(hands[i], Vector3(side * 0.6, -0.5, 0.6), Limb._along(hand_fwd, back))
 		_legs[i].solve(feet[i], Vector3(side * 0.1, 0.0, -1.0), Basis.IDENTITY)
 		_hands[i].pose(0.8 if grip else 0.3)
 
