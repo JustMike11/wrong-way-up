@@ -16,7 +16,9 @@ Co-op climb up a massive slide (Godot 4.7.2, Jolt, GDScript, Steam via GodotStea
   host decides must be in `Run.state_text()` so the desync checker covers it.
 - Models are built in code with Blender (`tools/blender/`), never hand-made binaries.
   Build + preview: `python3.11 tools/blender/build_park.py -- --preview /tmp/prev [names]`
-  (or `build_slide.py` for things on the slide, `build_climber.py` for hands / limbs / body)
+  (or `build_slide.py` for things on the slide, `build_climber.py` for hands / limbs / body,
+  `build_cosmetics.py` for outfits / hats / faces / armbands; whole figure in a look:
+  `python3.11 tools/blender/preview_climber.py -- /tmp/prev banana_suit,crown,heart_shades,armbands`)
   (pip bpy 4.2 for python3.11). Look at the preview PNGs, fix the script, rebuild, then
   `godot --headless --import`. Blender skills live in `.agents/skills/`.
 
@@ -33,6 +35,7 @@ godot -- --map=big_slide --seed=42 --armshots=/tmp/arms     # first-person arm p
 godot -- --map=big_slide --seed=42 --hazardshots=/tmp/hz    # each moving hazard mid-action, ~1 min
 godot -- --map=big_slide --seed=42 --messshots=/tmp/mess    # carry / throw / beach balls, ~1 min
 godot -- --map=big_slide --seed=42 --courseshots=/tmp/course  # rollers and a route fork, ~1 min
+godot -- --map=big_slide --seed=42 --lookshots=/tmp/looks    # silly looks line-up, hut, wardrobe, ~1 min
 godot -- --shots=/tmp/shots                     # screenshot tour, ~10 min (needs a display; headless box:
   # xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --resolution 1600x900 -- --shots=DIR)
 ```

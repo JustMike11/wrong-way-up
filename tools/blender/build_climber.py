@@ -346,61 +346,125 @@ def sleeve(name, length, r_top, r_mid, r_end, rib=False):
 
 
 def upper_arm():
-    return sleeve("upper_arm", 0.3, 0.066, 0.06, 0.052)
+    return sleeve("upper_arm", 0.3, 0.076, 0.068, 0.058)
 
 
 def forearm():
-    return sleeve("forearm", 0.27, 0.054, 0.055, 0.046, rib=True)
+    return sleeve("forearm", 0.27, 0.06, 0.062, 0.05, rib=True)
+
+
+def upper_arm_bare():
+    return limb("upper_arm_bare", 0.3, 0.074, 0.066, 0.056)
+
+
+def forearm_bare():
+    return limb("forearm_bare", 0.27, 0.058, 0.06, 0.047)
 
 
 def thigh():
+    """Thigh with a shorts leg on it (MAT-shorts: navy, or recoloured by the outfit)."""
     shorts = kit.material("MAT-shorts", NAVY, roughness=0.7)
-    return limb("thigh", 0.42, 0.085, 0.075, 0.055, bands=[(0.0, 0.22, 0.012, shorts)])
+    return limb("thigh", 0.42, 0.112, 0.098, 0.07, bands=[(0.0, 0.19, 0.014, shorts)])
+
+
+def thigh_bare():
+    return limb("thigh_bare", 0.42, 0.112, 0.098, 0.07)
 
 
 def shin():
-    """Shin and a bare foot (the foot points forward when the shin hangs straight down)."""
+    """Shin, a bit of calf, and a big bare cartoon foot (pointing forward when the shin hangs
+    straight down)."""
     mat = skin()
-    prof = [(0.0, 0.0), (0.045, 0.0), (0.055, 0.04), (0.05, 0.2), (0.035, 0.38), (0.03, 0.42), (0.0, 0.42)]
+    prof = [(0.0, 0.0), (0.062, 0.0), (0.072, 0.05), (0.074, 0.14), (0.056, 0.3), (0.046, 0.4), (0.04, 0.42),
+            (0.0, 0.42)]
     obj = kit.lathe(prof, mat, segments=20, smooth=60)
     obj.rotation_euler = (math.pi / 2, 0, 0)
-    # Foot: at the shin's end (0, -0.42, 0); forward is Godot -Z for a standing body, which for
-    # a shin pointing down (+Z of the segment = down) is the segment's -Y in Godot = Blender -Z.
-    ellipsoid((0, -0.43, -0.07), (0.05, 0.045, 0.12), mat, segments=16, rows=8)
+    # Foot: at the shin's end (0, -0.42, 0); forward for a hanging shin is Blender -Z.
+    ellipsoid((0, -0.43, -0.085), (0.062, 0.05, 0.14), mat, segments=18, rows=9)
+    for k, x in enumerate((-0.036, -0.012, 0.012, 0.036)):
+        ellipsoid((x * 1.1, -0.44, -0.215 + abs(x) * 0.6), (0.016, 0.018, 0.02), mat, segments=10, rows=6)
     return kit.finish("shin")
 
 
-def body():
-    """Torso, hips and head of a climber (no limbs): feet at the origin, 1.8 m tall, facing
-    Godot -Z (Blender +Y). Rash vest and swim cap in the tint colour; goggles on."""
+# --- The body: torso and head (swimwear and costumes go on top, see build_cosmetics.py) ---
+# Body space: feet at the origin, ~1.82 m to the top of the head, facing Godot -Z (Blender +Y).
+SHOULDER = (0.21, 0.0, 1.37)   # the game's ClimberBody.SHOULDER (x, height)
+HIP = (0.105, 0.0, 0.88)       # ClimberBody.HIP
+
+
+def torso_parts(mat, inflate=0.0):
+    """The torso as overlapping blobs (chest, belly, hips, bum, shoulders, neck), `inflate`
+    metres bigger all round (for clothes that sit on the skin)."""
+    def e(c, r):
+        return ellipsoid(c, tuple(v + inflate for v in r), mat, segments=24, rows=12)
+    parts = [
+        e((0, 0.0, 1.2), (0.2, 0.135, 0.22)),             # chest
+        e((0, 0.02, 1.06), (0.19, 0.15, 0.2)),            # belly (a little round)
+        e((0, -0.005, 0.93), (0.18, 0.135, 0.15)),        # hips
+        e((0.07, -0.045, 0.9), (0.08, 0.075, 0.085)),     # bum
+        e((-0.07, -0.045, 0.9), (0.08, 0.075, 0.085)),
+        e((0.2, 0.0, 1.36), (0.085, 0.08, 0.075)),        # shoulders
+        e((-0.2, 0.0, 1.36), (0.085, 0.08, 0.075)),
+        e((0, -0.01, 1.37), (0.15, 0.09, 0.07)),          # top of the shoulders
+        e((0.105, 0.0, 0.85), (0.088, 0.088, 0.08)),      # where the thighs go in
+        e((-0.105, 0.0, 0.85), (0.088, 0.088, 0.08)),
+    ]
+    parts.append(kit.tube([(0, 0, 1.36), (0, 0.005, 1.5)], 0.072 + inflate, mat, sides=16))
+    return parts
+
+
+def torso():
+    """The bare torso, one smooth skin surface."""
+    kit.fuse(torso_parts(skin()), skin(), voxel=0.009, smoothing=30, keep=0.35)
+    return kit.finish("torso")
+
+
+def head():
+    """A big cartoon head with a face: eyes, brows, nose, a grin and ears. Hats, goggles and
+    glasses go on top (build_cosmetics.py)."""
     sk = skin()
-    vest = kit.material("MAT-tint_vest", TINT, roughness=0.55)
-    cap = kit.material("MAT-tint_cap", TINT, roughness=0.3)
-    shorts = kit.material("MAT-shorts", NAVY, roughness=0.7)
-    lens = kit.material("MAT-goggle_lens", (0.05, 0.25, 0.4), roughness=0.08, metallic=0.4)
-    strap = kit.material("MAT-goggle_strap", (0.1, 0.1, 0.12), roughness=0.5)
-    # Torso (rash vest) and shorts.
-    ellipsoid((0, 0, 1.18), (0.2, 0.13, 0.3), vest)
-    ellipsoid((0, 0, 0.93), (0.18, 0.12, 0.15), shorts)
-    # Neck and head.
-    kit.tube([(0, 0, 1.42), (0, 0, 1.52)], 0.055, sk, sides=12)
-    ellipsoid((0, 0.0, 1.62), (0.12, 0.13, 0.14), sk)
-    # Swim cap: the top of the head, a little proud.
-    prof = [(math.sin(math.pi / 2 * i / 10) * 1.0, math.cos(math.pi / 2 * i / 10)) for i in range(11)]
-    prof = [(0.0, 1.0)] + prof[1:] + [(0.0, 0.0)]
-    c = kit.lathe([(r, z) for r, z in prof[::-1]], cap, segments=28, smooth=60)
-    c.scale = (0.128, 0.138, 0.12)
-    c.location = (0, -0.005, 1.64)
-    # Goggles: two lenses on the face (+Y) and a strap round the head.
-    for x in (-0.045, 0.045):
-        ellipsoid((x, 0.122, 1.635), (0.038, 0.018, 0.028), lens, segments=16, rows=8)
-    t = kit.torus(0.13, 0.008, (0, 0, 1.635), strap, segments=40)
-    t.scale = (1.0, 1.0, 1.0)
-    # Ears and a nose so the face reads.
-    for x in (-0.12, 0.12):
-        ellipsoid((x, 0.0, 1.6), (0.015, 0.03, 0.035), sk, segments=10, rows=6)
-    ellipsoid((0, 0.135, 1.59), (0.02, 0.025, 0.03), sk, segments=10, rows=6)
-    return kit.finish("body")
+    white = kit.material("MAT-eye_white", (0.97, 0.97, 0.95), roughness=0.25)
+    black = kit.material("MAT-eye_pupil", (0.03, 0.03, 0.04), roughness=0.1)
+    brow = kit.material("MAT-brow", (0.25, 0.15, 0.08), roughness=0.8)
+    mouth = kit.material("MAT-mouth", (0.45, 0.08, 0.1), roughness=0.6)
+    kit.fuse([ellipsoid((0, 0, 1.67), (0.155, 0.15, 0.165), sk),
+              ellipsoid((0, 0.03, 1.59), (0.13, 0.12, 0.09), sk),
+              kit.tube([(0, 0, 1.45), (0, 0.005, 1.56)], 0.072, sk, sides=16)], sk, voxel=0.006, smoothing=8, keep=0.4)
+    for x in (-0.052, 0.052):
+        ellipsoid((x, 0.13, 1.69), (0.04, 0.022, 0.048), white, segments=18, rows=9)
+        ellipsoid((x * 0.92, 0.149, 1.685), (0.018, 0.009, 0.022), black, segments=12, rows=6)
+        kit.tube([(x - 0.032 * (1 if x > 0 else -1), 0.128, 1.75), (x + 0.03 * (1 if x > 0 else -1), 0.133, 1.762)],
+                 0.009, brow, sides=8)
+    ellipsoid((0, 0.158, 1.638), (0.03, 0.032, 0.034), sk, segments=14, rows=7)       # nose
+    grin = [(0.055 * math.sin(t), 0.142 + 0.006 * math.cos(t), 1.586 - 0.018 * math.cos(t))
+            for t in [math.pi / 2 * (i / 6 - 1) * 1.0 for i in range(13)]]
+    kit.tube(grin, 0.011, mouth, sides=8)
+    for x in (-0.153, 0.153):
+        ellipsoid((x, 0.0, 1.66), (0.022, 0.036, 0.048), sk, segments=12, rows=6)     # ears
+    return kit.finish("head")
+
+
+def _pose_limb(obj, joint, direction):
+    """Point a limb segment (built along Blender -Y) from `joint` along `direction`."""
+    d = Vector(direction).normalized()
+    obj.rotation_euler = Vector((0, -1, 0)).rotation_difference(d).to_euler()
+    obj.location = joint
+    return obj
+
+
+def mannequin():
+    """Preview only: the whole climber standing, arms a little out (not used by the game)."""
+    objs = [torso(), head()]
+    for side in (-1, 1):
+        sx, hx = SHOULDER[0] * side, HIP[0] * side
+        ua = _pose_limb(upper_arm(), (sx, 0, SHOULDER[2]), (0.35 * side, 0.05, -1))
+        elbow = Vector((sx, 0, SHOULDER[2])) + Vector((0.35 * side, 0.05, -1)).normalized() * 0.3
+        fa = _pose_limb(forearm(), elbow, (0.25 * side, 0.3, -1))
+        th = _pose_limb(thigh(), (hx, 0, HIP[2]), (0.06 * side, 0, -1))
+        knee = Vector((hx, 0, HIP[2])) + Vector((0.06 * side, 0, -1)).normalized() * 0.42
+        sh = _pose_limb(shin(), knee, (0.0, -0.02, -1))
+        objs += [ua, fa, th, sh]
+    return objs
 
 
 BUILDERS = {
@@ -416,9 +480,13 @@ BUILDERS = {
     "hand_grip_l": hand_grip_l,
     "upper_arm": upper_arm,
     "forearm": forearm,
+    "upper_arm_bare": upper_arm_bare,
+    "forearm_bare": forearm_bare,
     "thigh": thigh,
+    "thigh_bare": thigh_bare,
     "shin": shin,
-    "body": body,
+    "torso": torso,
+    "head": head,
 }
 
 if __name__ == "__main__":

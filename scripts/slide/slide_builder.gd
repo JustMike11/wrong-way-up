@@ -507,7 +507,10 @@ func _routes(zi: int, zone: ZoneDef) -> void:
 	_flat(top + fwd * 1.5, ledge, "dry", "ledge", "merge")
 	_edge_walls(top, fwd, ledge.x, -1.0, lane_w, gap)                              # back: only the lanes
 	_edge_walls(top + fwd * 3.0, fwd, ledge.x, zone.width)                         # front: only the way on
-	routes.append({"zone": zi, "lanes": kinds, "fork": _p, "merge": top, "fwd": fwd})
+	var tops: Array[Vector3] = []
+	for i in 3:
+		tops.append(top + right * (i - 1) * (lane_w + gap))
+	routes.append({"zone": zi, "lanes": kinds, "fork": _p, "merge": top, "fwd": fwd, "tops": tops})
 	_p = top + fwd * 3.0
 
 

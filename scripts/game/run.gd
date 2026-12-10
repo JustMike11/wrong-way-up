@@ -50,6 +50,9 @@ var _pending: Array = []
 
 
 var props: Props
+var prizes: Prizes
+var hut: Node3D
+var wardrobe: Wardrobe
 
 
 func setup(cfg: Dictionary) -> void:
@@ -76,6 +79,7 @@ func setup(cfg: Dictionary) -> void:
 		c.display_name = String(p.get("name", "Player"))
 		c.colour = p.get("colour", Color.WHITE)
 		c.gravity = map.gravity
+		c.look = Cosmetics.clean(p.get("look", {}))
 		c.slide = slide
 		add_child(c)
 		climbers[peer] = c
@@ -90,6 +94,13 @@ func setup(cfg: Dictionary) -> void:
 	for camp in slide.camps:
 		spots.append(camp.respawn + (camp.heading as Vector3) * 2.0)
 	props.setup(self, spots)
+	prizes = Prizes.new()
+	prizes.name = "Prizes"
+	add_child(prizes)
+	prizes.setup(self, slide, seed_value)
+	_build_hut()
+	if local:
+		local.wardrobe_requested.connect(open_wardrobe)
 	if local:
 		var hud := Hud.new()
 		hud.run = self
@@ -124,6 +135,8 @@ func _physics_process(delta: float) -> void:
 	if not done:
 		elapsed += delta
 	# Hazards move by the run clock, which the host keeps in step: same swing on every machine.
+	if local:
+		local.in_hut = in_hut(local)
 	slide.hazards.driven = true
 	slide.hazards.clock = elapsed
 	if local and local.global_position.y < spawn_point(local.owner_peer).y - FALL_LIMIT:
@@ -254,6 +267,126 @@ func _name_of(peer: int) -> String:
 	return c.display_name if c else "?"
 
 
+# ---------------- Looks, prizes and the changing hut ----------------
+
+## Change what someone's wearing (your own, or a stand-in's in tests). Host-agreed, like
+## everything else everyone sees.
+func request_look(look: Dictionary, who: Player = null) -> void:
+	who = who if who else local
+	if who == null:
+		return
+	if is_host():
+		_host_look(who.owner_peer, look)
+	else:
+		_rq_look.rpc_id(1, look)
+
+
+@rpc("any_peer", "reliable")
+func _rq_look(look: Dictionary) -> void:
+	_host_look(multiplayer.get_remote_sender_id(), look)
+
+
+func _host_look(peer: int, look: Dictionary) -> void:
+	if climbers.has(peer):
+		_ev_look.rpc(peer, Cosmetics.clean(look))
+
+
+@rpc("authority", "call_local", "reliable")
+func _ev_look(peer: int, look: Dictionary) -> void:
+	var c: Player = climbers.get(peer)
+	if c:
+		c.set_look(look)
+	if Net.roster.has(peer):
+		Net.roster[peer]["look"] = look   # keep it for the lobby and the next run
+
+
+## Touching a present. The host checks you're there, then tells everyone.
+func request_find(i: int, who: Player = null) -> void:
+	who = who if who else local
+	if is_host():
+		_host_find(who.owner_peer, i)
+	else:
+		_rq_find.rpc_id(1, i)
+
+
+@rpc("any_peer", "reliable")
+func _rq_find(i: int) -> void:
+	_host_find(multiplayer.get_remote_sender_id(), i)
+
+
+func _host_find(peer: int, i: int) -> void:
+	var c: Player = climbers.get(peer)
+	if c == null or i < 0 or i >= prizes.spots.size() or prizes.found_by(i, peer):
+		return
+	if c.latest_position().distance_to(prizes.spots[i]) > Prizes.HOST_REACH:
+		return
+	_ev_found.rpc(peer, i)
+
+
+@rpc("authority", "call_local", "reliable")
+func _ev_found(peer: int, i: int) -> void:
+	if prizes.found_by(i, peer):
+		return
+	(prizes.found[i] as Array).append(peer)
+	var id: String = prizes.items[i]
+	announce.emit("%s found the %s!" % [_name_of(peer), Cosmetics.title(id)])
+	var c: Player = climbers.get(peer)
+	if c and c.is_local and c == local:
+		Cosmetics.unlock(id)
+		# Straight on: you're wearing it.
+		var look := c.look.duplicate()
+		look[Cosmetics.item(id).slot] = id
+		Cosmetics.save_look(look)
+		request_look(look, c)
+
+
+## A striped beach changing hut at the side of the start pool, open towards the slide.
+func _build_hut() -> void:
+	hut = Node3D.new()
+	hut.name = "ChangingHut"
+	add_child(hut)
+	hut.global_position = Vector3(slide.spawn.x + 5.2, slide.spawn.y - 1.2, slide.spawn.z - 3.8)
+	hut.rotation.y = PI   # its open side faces up the course
+	var m := Cosmetics.model("changing_hut")
+	if m:
+		hut.add_child(m)
+	var body := StaticBody3D.new()
+	hut.add_child(body)
+	for box in [[Vector3(0, 1.2, 1.0), Vector3(2.4, 2.4, 0.12)], [Vector3(-1.2, 1.2, 0), Vector3(0.12, 2.4, 2.0)],
+			[Vector3(1.2, 1.2, 0), Vector3(0.12, 2.4, 2.0)], [Vector3(0, 2.45, 0), Vector3(2.8, 0.12, 2.4)]]:
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = box[1]
+		col.shape = shape
+		col.position = box[0]
+		body.add_child(col)
+	var sign := Label3D.new()
+	sign.text = "CHANGING HUT"
+	sign.font_size = 64
+	sign.pixel_size = 0.004
+	sign.position = Vector3(0, 2.75, -1.05)
+	sign.rotation.y = PI
+	sign.modulate = Color(1, 1, 1)
+	sign.outline_size = 12
+	hut.add_child(sign)
+
+
+func in_hut(c: Player) -> bool:
+	if hut == null:
+		return false
+	var lp := hut.to_local(c.global_position)
+	return absf(lp.x) < 1.1 and absf(lp.z) < 0.95 and lp.y > -0.5 and lp.y < 1.0
+
+
+func open_wardrobe() -> void:
+	if wardrobe or local == null:
+		return
+	wardrobe = Wardrobe.new()
+	wardrobe.setup(self, local)
+	add_child(wardrobe)
+	wardrobe.closed.connect(func(): wardrobe = null)
+
+
 # ---------------- Desync check ----------------
 
 ## A fingerprint of everything the host decides. Positions are left out on purpose
@@ -261,11 +394,11 @@ func _name_of(peer: int) -> String:
 func state_text() -> String:
 	var parts: Array[String] = ["map=%s" % map.id, "seed=%d" % seed_value, "segs=%d" % slide.segments.size(),
 		"team=%d" % team_camp, "done=%d" % int(done), "haz=%s" % slide.hazards.signature(),
-		"balls=%s" % props.signature()]
+		"balls=%s" % props.signature(), "prizes=%s" % prizes.signature()]
 	var ids := climbers.keys()
 	ids.sort()
 	for p in ids:
-		parts.append("P%d:c%d s%d" % [p, int(progress.get(p, -1)), int(summited.has(p))])
+		parts.append("P%d:c%d s%d %s" % [p, int(progress.get(p, -1)), int(summited.has(p)), Cosmetics.signature(climbers[p].look)])
 	return " | ".join(parts)
 
 

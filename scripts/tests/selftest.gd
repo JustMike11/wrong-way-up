@@ -13,6 +13,8 @@ var player: Player
 
 
 func _ready() -> void:
+	Cosmetics.save_path = "user://selftest_wardrobe.cfg"   # never touch the real wardrobe
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
 	if mode == "maptest":
 		_maptest.call_deferred()
 	else:
@@ -416,6 +418,72 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 	b.reset_intent()
 
 	await _messing_about_tests(results, a, b)
+	await _look_tests(results, a, b)
+
+
+## Cosmetics: every item is built, presents are on the course, grabbing one unlocks it and
+## puts it on, a mate's body changes clothes, and the changing hut opens the wardrobe.
+func _look_tests(results: Dictionary, a: Player, b: Player) -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
+	var missing: Array[String] = []
+	for id in Cosmetics.ITEMS.keys() + ["banana_top", "shark_hood", "prize", "changing_hut"]:
+		if not ResourceLoader.exists("res://assets/models/cosmetics/%s/%s.glb" % [id, id]):
+			missing.append(id)
+	for part in ["torso", "head", "upper_arm_bare", "forearm_bare", "thigh_bare"]:
+		if not ResourceLoader.exists("res://assets/models/climber/%s/%s.glb" % [part, part]):
+			missing.append(part)
+	if not missing.is_empty():
+		print("  missing models: %s" % ", ".join(missing))
+	results["looks: every item is built"] = missing.is_empty()
+
+	var pz := run.prizes
+	print("  presents: %d (%s)" % [pz.spots.size(), ", ".join(pz.items)])
+	results["looks: presents on the course, the crown at the summit"] = pz.spots.size() >= 4 and pz.items.back() == "crown"
+
+	# Walk into the first present: it's yours, and you're wearing it.
+	var id: String = pz.items[0]
+	for k in pz.found:
+		pz.found[k] = []   # earlier slides may have gone through some
+	a.set_look(Cosmetics.DEFAULT_LOOK)
+	_place_at(pz.spots[0] - Vector3.UP * 1.0)
+	for i in 30:
+		await get_tree().physics_frame
+		if pz.found_by(0, a.owner_peer):
+			break
+	var slot: String = Cosmetics.item(id).slot
+	await _frames(2)
+	results["looks: grab a present, unlock it, wear it (%s)" % id] = pz.found_by(0, a.owner_peer) \
+		and Cosmetics.owns(id) and a.look[slot] == id
+
+	# A mate puts on the banana suit: their body rebuilds in it.
+	run.request_look({"outfit": "banana_suit", "hat": "", "face": "googly_goggles", "arms": "giant_armbands"}, b)
+	await _frames(2)
+	var body: ClimberBody = b._body
+	results["looks: a mate changes into a banana suit"] = b.look.outfit == "banana_suit" and body != null \
+		and body.find_child("banana_suit", true, false) != null and body.find_child("banana_top", true, false) != null \
+		and body._pupils.size() == 2
+	run.request_look(Cosmetics.DEFAULT_LOOK, b)
+
+	# The changing hut: stand in it, press E, the wardrobe opens; change and wear it.
+	var was_input := a.use_input
+	_place_at(run.hut.to_global(Vector3(0, 0.3, 0)))
+	await _frames(20)
+	var inside := a.in_hut
+	a.grab_pressed = true
+	await _frames(3)
+	var opened := run.wardrobe != null
+	var before: String = a.look.outfit
+	if opened:
+		run.wardrobe._step("outfit", 1)
+		run.wardrobe.close()
+	await _frames(3)
+	results["looks: the changing hut opens the wardrobe, and you change"] = inside and opened \
+		and a.look.outfit != before and run.wardrobe == null
+	a.use_input = was_input
+	a.reset_intent()
+	run.request_look(Cosmetics.DEFAULT_LOOK, a)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
+	await _frames(2)
 
 
 ## Pick up a teammate, throw them, wriggle free; pick up a beach ball and bonk a teammate with it.

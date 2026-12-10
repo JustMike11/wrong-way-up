@@ -37,20 +37,41 @@ func _init(player: Player) -> void:
 
 func _ready() -> void:
 	top_level = true
+	_build()
+	if p.camera:
+		_rig = p.camera.global_basis.get_rotation_quaternion()
+
+
+## Sleeves (or bare arms, or costume sleeves) and armbands to match your look.
+func set_look(_look: Dictionary) -> void:
+	if is_inside_tree():
+		_build()
+
+
+func _build() -> void:
+	for l in _arms:
+		l.free()
+	_arms.clear()
+	_hands.clear()
+	var keep := _cur.duplicate()
+	_cur.clear()
+	_rot.clear()
+	var segs := Cosmetics.limb_models(p.look)
 	for side: float in [-1.0, 1.0]:
-		var l := Limb.make("upper_arm", "forearm", ARM_A, ARM_B, 0.3, 0.27)
+		var l := Limb.make(segs[0], segs[1], ARM_A, ARM_B, 0.3, 0.27)
 		l.position = Vector3(SHOULDER.x * side, SHOULDER.y, SHOULDER.z)
 		add_child(l)
 		_arms.append(l)
+		var band := Cosmetics.model(p.look.arms)
+		if band:
+			l.upper.add_child(band)
 		var h := HandRig.make(side > 0)
 		l.end.add_child(h)
 		_hands.append(h)
-		_cur.append(_rest(side))
+		_cur.append(keep[_arms.size() - 1] if keep.size() >= _arms.size() else _rest(side))
 		_rot.append(Quaternion.IDENTITY)
-	Climber.tint(self, p.colour)
+	Cosmetics.paint(self, p.colour, p.look)
 	Climber.no_shadows(self)
-	if p.camera:
-		_rig = p.camera.global_basis.get_rotation_quaternion()
 
 
 func _process(delta: float) -> void:

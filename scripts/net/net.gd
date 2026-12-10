@@ -125,7 +125,7 @@ func _start_hosting() -> void:
 
 func _on_connected() -> void:
 	session_started.emit()
-	_rq_profile.rpc_id(1, {"name": my_name})
+	_rq_profile.rpc_id(1, {"name": my_name, "look": Cosmetics.saved_look()})
 
 
 func _end(reason: String) -> void:
@@ -145,7 +145,7 @@ func _end(reason: String) -> void:
 # ---------------- Lobby ----------------
 
 func _my_profile(slot: int) -> Dictionary:
-	return {"name": my_name, "colour": COLOURS[slot % COLOURS.size()]}
+	return {"name": my_name, "colour": COLOURS[slot % COLOURS.size()], "look": Cosmetics.saved_look()}
 
 
 @rpc("any_peer", "reliable")
@@ -157,7 +157,8 @@ func _rq_profile(profile: Dictionary) -> void:
 		# Mid-run joining comes later; for now late joiners are turned away.
 		multiplayer.multiplayer_peer.disconnect_peer(peer)
 		return
-	roster[peer] = {"name": String(profile.get("name", "Player")).left(20), "colour": _free_colour()}
+	roster[peer] = {"name": String(profile.get("name", "Player")).left(20), "colour": _free_colour(),
+		"look": Cosmetics.clean(profile.get("look", {}))}
 	_ev_roster.rpc(roster, lobby_settings)
 
 

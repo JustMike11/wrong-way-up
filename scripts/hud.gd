@@ -111,6 +111,12 @@ func _process(delta: float) -> void:
 
 
 func _prompt_text(p: Player) -> String:
+	if p.in_hut:
+		return "[E] Changing hut: try on what you've found"
+	if p.carrying:
+		return "Left-click / R throw %s · E put down" % p.carrying.display_name
+	if p.held_ball >= 0:
+		return "Left-click / R throw the ball · E put it down"
 	var load := p.load_count()
 	var holding := "  ·  holding %d teammate%s" % [load, "" if load == 1 else "s"] if load > 0 else ""
 	if p.hanging_player:

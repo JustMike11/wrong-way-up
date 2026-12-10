@@ -299,3 +299,23 @@
   scramble grip threshold 90 (course changed). Net test uses the balls at the team checkpoint
   (the pool is now far enough below camp 1 to count as falling off). All PASS.
 - `--courseshots=DIR`: rollers (blind, crest, side) and a route fork, ~1 min.
+
+## 2026-12-10 — 0.15 Cosmetics: new body, swimwear, costumes, presents, changing hut
+- New climber body (build_climber.py): fused cartoon torso (chest, round belly, hips, bum,
+  shoulders), separate big head with a face (eyes, pupils, brows, nose, grin, ears), thicker
+  limbs, big feet with toes; bare-arm and bare-leg variants. SHOULDER (0.21, 1.37), HIP
+  (0.105, 0.88). Old "body" model removed. `preview_climber.py` renders a whole figure in a look.
+- build_cosmetics.py: garments are the torso blobs inflated, fused, then trimmed and painted per
+  face (vest + navy shorts, board shorts with side stripes, budgie smugglers, bikini, stripy
+  one-piece, banana and shark suits, flamingo float); hoods (banana_top, shark_hood with a
+  boolean face hole); 7 hats (propeller is its own node), 5 faces (googly pupils their own
+  nodes), 3 armbands (limb space), the present and the changing hut.
+- Cosmetics (catalogue, unlocks, saved look, painting MAT-tint_* / MAT-shorts per outfit).
+  ClimberBody rebuilt from a look (also used player-less as the hut mirror), propeller spins,
+  googly pupils on a loose spring. FirstPersonArms sleeves / armbands follow the look.
+- Run: request_look / _ev_look and request_find / _ev_found (host-agreed, in state_text, looks
+  in the roster), Prizes, the changing hut (collision, sign, in_hut → E opens Wardrobe).
+- Tests: selftest + every item built, presents placed (crown at the summit), grab one → owned and
+  worn, a mate changes into the banana suit, the hut opens the wardrobe. Net test + the client
+  grabs a present, the host sees them wearing it, states agree. Tests use their own wardrobe
+  files. All PASS. `--lookshots=DIR`: a line-up in silly looks, hut, present, wardrobe, ~1 min.

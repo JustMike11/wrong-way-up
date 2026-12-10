@@ -14,6 +14,7 @@ var _client_id := 0
 
 
 func _ready() -> void:
+	Cosmetics.save_path = "user://nettest_wardrobe_%d.cfg" % OS.get_process_id()   # never the real one
 	if join_address == "":
 		_run_host.call_deferred()
 	else:
@@ -132,6 +133,27 @@ func _run_host() -> void:
 	await _ask_report()
 	check(String(_report.get("state", "")) == r.state_text(), "host and client agree on who holds the balls")
 
+	# 4) A present: the client grabs one; the host agrees, and sees them wearing what was in it.
+	var pz := r.prizes
+	var k := -1
+	for i in pz.spots.size():
+		if pz.spots[i].y > r.slide.camps[0].respawn.y + 2.0:
+			k = i
+			break
+	var item: String = pz.items[k]
+	_cmd.rpc_id(_client_id, "find_prize:%d" % k)
+	check(await _wait_for(func(): return pz.found_by(k, _client_id), 6.0), "client grabs a present (host agrees)")
+	var slot: String = Cosmetics.item(item).slot
+	check(await _wait_for(func(): return theirs_c.look[slot] == item, 4.0),
+		"host sees the client wearing the %s" % Cosmetics.title(item))
+	await _wait(Run.HASH_EVERY * 2 + 0.5)
+	await _ask_report()
+	var same2 := String(_report.get("state", "")) == r.state_text()
+	check(same2, "host and client agree on presents and looks")
+	if not same2:
+		print("    host:   " + r.state_text())
+		print("    client: " + String(_report.get("state", "")))
+
 	# Forced desync: change state on the host only. The checker must catch it.
 	r.progress[1] = 3
 	await _wait(Run.HASH_EVERY * 3 + 0.5)
@@ -240,6 +262,15 @@ func _cmd(kind: String) -> void:
 	var p := r.local
 	_scripted = true
 	p.reset_intent()
+	if kind.begins_with("find_prize:"):
+		var k := int(kind.split(":")[1])
+		for i in 20:
+			p.teleport(r.prizes.spots[k] - Vector3.UP * 1.0)
+			p.grip = Player.MAX_GRIP
+			await get_tree().create_timer(0.15).timeout
+			if r.prizes.found_by(k, p.owner_peer):
+				break
+		return
 	match kind:
 		"hang_lip":
 			var lip := r.slide.camp_lip(0)

@@ -139,6 +139,10 @@ var _climbed: GrabLine = null        ## the line you just pulled up over: not gr
 var carrying: Player = null          ## the teammate over your head
 var carried_by: Player = null        ## the teammate carrying you
 var held_ball := -1                  ## the beach ball in your hands (Props sets this)
+var look := Cosmetics.DEFAULT_LOOK.duplicate()   ## what you're wearing (Run sets it; host-agreed)
+var in_hut := false                  ## standing in the changing hut (Run sets this): E opens the wardrobe
+signal wardrobe_requested
+var _fp_arms: FirstPersonArms
 var throw_requested := false
 var _carry_check := 0.0              ## how long since we picked them up (they must say yes)
 var _climbed_timer := 0.0
@@ -169,7 +173,8 @@ func _ready() -> void:
 		camera.fov = 80
 		add_child(camera)
 		camera.current = true
-		add_child(FirstPersonArms.new(self))   # follows the camera itself (top level, trailing)
+		_fp_arms = FirstPersonArms.new(self)
+		add_child(_fp_arms)   # follows the camera itself (top level, trailing)
 	else:
 		_make_body()
 
@@ -414,6 +419,8 @@ func _physics_process(delta: float) -> void:
 	_carry_update(delta)
 	if grab_pressed and (carrying or held_ball >= 0):
 		_drop()
+	elif grab_pressed and in_hut:
+		wardrobe_requested.emit()
 	elif grab_pressed and (on_floor or air_time < 0.15) and slope_deg <= STEEP_DEG and not sliding:
 		# (air_time: standing still, the floor contact can flicker for a frame)
 		if not _try_pick_up():
@@ -792,6 +799,15 @@ func _caught_by(peer: int) -> void:
 
 
 # --- Messing about: carrying and throwing ---------------------------------
+
+## Put on a look (the host has agreed it): your arms and the body everyone else sees.
+func set_look(new_look: Dictionary) -> void:
+	look = Cosmetics.clean(new_look)
+	if _body:
+		_body.set_look(look)
+	if _fp_arms:
+		_fp_arms.set_look(look)
+
 
 ## E on flat ground: pick up the nearest beach ball or standing teammate in front of you.
 func _try_pick_up() -> bool:

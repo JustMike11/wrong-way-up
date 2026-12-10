@@ -169,21 +169,32 @@ Ported from Exhibit A (which came from Ferrymen):
 - **Test:** `--nettest-host` + `--nettest-join=127.0.0.1` (two processes): lobby, run start,
   movement both ways, a client camp request, team camp, no desyncs, and a forced desync caught.
 
-## Cosmetics (planned, R.V. There Yet? style)
-Find and unlock looks on the climb, then wear them in the lobby.
-- **What:** swim caps, hats (bucket hat, captain's cap, propeller beanie, crown), goggles and
-  glasses (snorkel mask, heart sunglasses, swim goggles), outfits (rash vests, wetsuits,
-  inflatable costumes), gloves (grip gloves already built), armbands and rubber rings to wear,
-  colours and patterns.
-- **Finding them:** hidden off the main line (behind a bump, on a high shelf, at the end of a
-  side chute, under the big balls), a summit chest per map, rarer ones for hardcore and for
-  stunts (longest slide survived, catching three teammates). Whoever grabs one unlocks it for
-  themselves; the whole team sees a toast.
-- **Wearing them:** a changing hut by the start pool (E, with a mirror), like Ferrymen's
-  changing room. Unlocks saved on your machine (Steam Cloud later); everyone sees your look
-  (sent with the roster).
-- **Tech:** each item a Blender build script in `tools/blender/` with a socket (head, face,
-  hands, body), a catalogue file (id, slot, how to unlock), Ferrymen's catalogue.json as the model.
+## Cosmetics ✅ (R.V. There Yet? style, built to be a laugh)
+Find looks in presents on the climb; you're wearing it the moment you grab it (the team gets a
+toast). Swap at the changing hut by the start pool.
+- **Body**: a chunky cartoon swimmer, a fused torso with a bit of a belly, a big head with a
+  face (eyes, brows, grin), thick limbs, big feet. Split into torso / head / limbs so
+  outfits swap. `tools/blender/build_climber.py`, whole-figure previews with
+  `tools/blender/preview_climber.py -- DIR outfit,hat,face,arms`.
+- **Outfits**: rash vest (start), board shorts (start), budgie smugglers, bikini, old-timey
+  stripy swimsuit, banana suit (peel flaps, your face in the banana), shark suit (you look
+  out of its mouth), flamingo float. Each sets the sleeves (vest / bare / costume colour) and
+  legs (shorts / bare).
+- **Hats**: swim cap (start), bucket hat, propeller beanie (it spins, faster when you run),
+  crown (the summit present), traffic cone, pool-noodle viking helmet, rubber chicken.
+- **Face**: goggles (start), heart sunglasses, googly eyes (the pupils rattle), disguise
+  glasses (nose, moustache), snorkel mask. **Arms**: armbands (start), giant armbands,
+  duck armbands.
+- **Presents** (`scripts/game/prizes.gd`): placed from the seed without touching the course's
+  own random numbers: the top of each route's steep shortcut, blind roller valleys, up to 2 a
+  zone, and the crown at the summit. Everyone can get each once. Who found what is a host
+  decision (`request_find` → `_ev_found`), in `state_text`.
+- **Changing hut**: stand in it, E: the wardrobe (you in a turning mirror, arrows per slot,
+  "Found 5 of 23", locked ones as ???). Looks are host-agreed (`request_look` → `_ev_look`),
+  in `state_text`, sent with the lobby roster, and saved on your machine
+  (`user://wardrobe.cfg`; tests use their own file). Catalogue: `scripts/climber/cosmetics.gd`.
+- Later: more items, colours and patterns, a wardrobe in the lobby, Steam Cloud saves,
+  stunt unlocks (longest slide survived, catching three teammates).
 
 ## Run scoring
 Time to summit, number of slide-backs, longest fall, items used. Daily seed leaderboard
@@ -223,7 +234,8 @@ armbands; cosmetics later. Each map has its own palette.
    camps, summit and sky
 7. Hardcore mode, second real map (Frozen Flume)
 7b. ✅ First-person arms and rigged hands, cartoon climber bodies for teammates
-7c. Cosmetics: hats, glasses, outfits found on the climb, changing hut at the start
+7c. ✅ Cosmetics: new cartoon body; swimwear, costumes, hats, faces, armbands found in presents;
+   changing hut at the start
 8. Art pass, audio, menus, stats screen, Steam page
 
 ## Code map
@@ -231,6 +243,9 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/net/net.gd` (autoload `Net`) sessions, lobby, Steam; `snapshot_buffer.gd` playback
 - `scripts/game/run.gd` one climb: world, climbers, team progress, desync check
 - `scripts/game/props.gd` beach balls: host physics, hold / throw requests, bonks
+- `scripts/game/prizes.gd` presents on the climb; `scripts/climber/cosmetics.gd` the catalogue
+  and your saved wardrobe; `scripts/ui/wardrobe.gd` the changing hut screen
+- `tools/blender/build_cosmetics.py` outfits, hats, faces, armbands, present, hut → `assets/models/cosmetics/`
 - `scripts/ui/menu.gd` main menu and lobby
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
