@@ -277,3 +277,25 @@
 - `--messshots=DIR`: lift / throw / ball shots with stand-in mates, ~1 min.
 - Tests: selftest (+ lift, throw, wriggle free, pick up a ball, bonk a mate), net test (+ the
   client picks up a ball, throws it and bonks the host; states agree), maptest. All PASS.
+
+## 2026-12-10 — 0.14 Course kit for every map: rollers, routes, gauntlets; faster slides
+- `ZoneDef.course_kit` {rollers 2, routes 1, gauntlet 1} is added to every zone's piece weights
+  (tube zones: rollers only), so every map, including future ones, gets them.
+- `_profile()`: a trough following a height profile of sections (horizontal length, angle,
+  tag) with smoothed bends; ridges up rises over 18°; can be evened out to a set rise. Reports
+  feet, crests and valleys.
+- Rollers: 2–3 humps (rise at slope max + 4°, clamped 24–34°, crest, 10–13° dip, valley) and a
+  last rise. Valley surprise: bump or grip island to one side, handles, or nothing.
+- Routes: fork ledge → three lanes (ridges + pad / rollers / steep + tall step) → merge ledge.
+  `_edge_walls` close the parts of the wide ledges that don't join a ramp or lane (a fast
+  slide off an outer lane went over the edge). Lane segments carry `route_lane` so the
+  maptest measures them from the fork.
+- Gauntlet: rollers → hazard → rollers (→ hazard), from the zone's own hazard pieces.
+- Slides: SLIDE_BOOST 1.6 on downhill acceleration only; wet / ice / slime flats keep momentum
+  (decel 25 / (1 + 5 slip)); everything else still stops a slide. A slide down rollers hits
+  ~14 m/s and carries over the crests.
+- Tests: maptest checks the kit appears on every map; selftest + "can't see over the crest"
+  (ray from eye height at the foot of a rise) and "a slide back down flies over the crests";
+  scramble grip threshold 90 (course changed). Net test uses the balls at the team checkpoint
+  (the pool is now far enough below camp 1 to count as falling off). All PASS.
+- `--courseshots=DIR`: rollers (blind, crest, side) and a route fork, ~1 min.

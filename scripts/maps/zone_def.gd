@@ -31,6 +31,13 @@ var skin := {}                          ## overrides MapDef.skin for this zone (
 var open_chance := 0.0                  ## chance a plain ramp has no sides (you can fall off)
 var wide_width := 15.0                  ## width of `wide` pieces (open sections, pick a route)
 var pinch_width := 4.5                  ## width of `pinch` pieces (everyone through one hard gap)
+## The shared course kit, added to every zone of every map on top of `pieces` (tube zones only
+## get rollers). A map can change or zero these per zone:
+##   rollers   steep blind rises over crests, a dip and a valley behind each (often a surprise)
+##   routes    a fork into three lanes (slow ridged / rollers / steep shortcut with a tall step)
+##   gauntlet  a chained run: rollers into the zone's hazards, back to back, no rest between
+var course_kit := {"rollers": 2, "routes": 1, "gauntlet": 1}
+var roller_humps := Vector2i(2, 3)      ## crests in a rollers piece
 
 
 ## Build a zone from a dictionary of the fields above.

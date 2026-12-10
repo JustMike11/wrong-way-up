@@ -98,6 +98,13 @@ func distance(id: int, feet: Vector3) -> float:
 	return Vector2(p.x - feet.x, p.z - feet.z).length() + maxf(0.0, absf(p.y - feet.y - 0.6) - 0.8)
 
 
+func held_by(peer: int) -> int:
+	for id in held:
+		if held[id] == peer:
+			return id
+	return -1
+
+
 func holder_of(id: int) -> int:
 	return int(held.get(id, 0))
 

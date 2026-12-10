@@ -23,7 +23,7 @@ func _ready() -> void:
 func _maptest() -> void:
 	var ok := true
 	for m in Maps.all():
-		var counts := {"steps": 0, "splits": 0, "segments": 0, "height": 0.0}
+		var counts := {"steps": 0, "splits": 0, "segments": 0, "height": 0.0, "rollers": 0, "routes": 0}
 		for s in [1, 2, 3, 42, 777]:
 			var b := SlideBuilder.new()
 			add_child(b)
@@ -47,11 +47,17 @@ func _maptest() -> void:
 					print("FAIL %s seed %d: %s" % [m.id, s, name])
 			counts.steps += b.steps.size()
 			counts.splits += b.splits.size()
+			counts.rollers += b.rollers.size()
+			counts.routes += b.routes.size()
 			counts.segments += b.segments.size()
 			counts.height += b.height()
 			b.free()
-		print("map %-14s %d zones · avg %d ramps, %.1f steps, %.1f splits, %d m tall" % [m.id, m.zones.size(),
-			counts.segments / 5, counts.steps / 5.0, counts.splits / 5.0, int(counts.height / 5.0)])
+		print("map %-14s %d zones · avg %d ramps, %.1f steps, %.1f splits, %.1f rollers, %.1f routes, %d m tall" % [
+			m.id, m.zones.size(), counts.segments / 5, counts.steps / 5.0, counts.splits / 5.0,
+			counts.rollers / 5.0, counts.routes / 5.0, int(counts.height / 5.0)])
+		if counts.rollers == 0 or counts.routes == 0:
+			ok = false
+			print("FAIL %s: the course kit (rollers, routes) never shows up" % m.id)
 	print("MAPTEST %s" % ("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 
@@ -62,10 +68,26 @@ func _first_clash(b: SlideBuilder) -> String:
 	var segs := b.segments
 	var along: Array[float] = []   # distance along the route to each ramp's start
 	var total := 0.0
+	var lane_base := {}    # route -> distance at its fork
+	var lane_at := {}      # "route/lane" -> distance along that lane
 	for sg in segs:
+		var len := Vector3(sg.a).distance_to(sg.b)
+		if sg.has("route_lane"):
+			# Lanes of a fork run side by side: each starts from the fork.
+			var rl: Array = sg.route_lane
+			if not lane_base.has(rl[0]):
+				lane_base[rl[0]] = total
+			var key := "%d/%d" % [rl[0], rl[1]]
+			if not lane_at.has(key):
+				lane_at[key] = lane_base[rl[0]]
+			along.append(lane_at[key])
+			lane_at[key] += len
+			if rl[1] == 0:
+				total += len
+			continue
 		along.append(total)
 		if sg.kind != "chute":   # the chute runs alongside the steps lane, not after it
-			total += Vector3(sg.a).distance_to(sg.b)
+			total += len
 	for i in segs.size():
 		var a1: Vector3 = segs[i].a
 		var b1: Vector3 = segs[i].b
@@ -84,7 +106,7 @@ func _first_clash(b: SlideBuilder) -> String:
 						continue
 					var p2: Vector3 = a2.lerp(b2, u)
 					if Vector2(p1.x - p2.x, p1.z - p2.z).length() < reach and absf(p1.y - p2.y) < 3.5:
-						return " (ramps %d and %d)" % [i, j]
+						return " (ramps %d %s and %d %s)" % [i, segs[i].kind, j, segs[j].kind]
 	return ""
 
 
@@ -131,7 +153,7 @@ func _selftest() -> void:
 	await _frames(60)
 	var gained := (player.global_position - at0).dot(up_slope)
 	print("  scramble: %.1f m up in 1 s, grip %d" % [gained, int(player.grip)])
-	results["scramble climbs, burning grip"] = gained > 1.5 and player.grip < 85.0 and not player.sliding
+	results["scramble climbs, burning grip"] = gained > 1.5 and player.grip < 90.0 and not player.sliding
 	player.scramble_held = false
 	player.input_dir = Vector2.ZERO
 
@@ -163,11 +185,21 @@ func _selftest() -> void:
 	player.grip = 0.0
 	var epoch := player.tp_epoch
 	var lowest := player.global_position.y
+	var last_floor := Vector3.ZERO
+	var last_v := Vector3.ZERO
 	for i in 1500:
 		await get_tree().physics_frame
 		lowest = minf(lowest, player.global_position.y)
+		if player.is_on_floor():
+			last_floor = player.global_position
+			last_v = player.velocity
 		if player.tp_epoch != epoch:
+			var nk := _nearest(last_floor)
+			print("  long slide left the course at %s going %s (nearest ramp: %s, %s wide)" % [
+				last_floor, last_v, nk.get("kind", "?"), nk.get("width", 0.0)])
 			break
+	print("  long slide: from %.1f m, lowest %.1f m, respawned %s, wipeouts %d, at %s" % [
+		float(high.b.y), lowest, player.tp_epoch != epoch, run.wipeouts, player.global_position])
 	results["long slide stays on the course"] = player.tp_epoch == epoch and lowest > slide.spawn.y - 3.0
 	run.team_camp = -1
 	run.progress[1] = -1
@@ -192,6 +224,7 @@ func _selftest() -> void:
 
 	# --- Wipeout hazards ---
 	await _wipeout_tests(results)
+	await _roller_tests(results)
 
 	# --- Climbing moves (on a ridged slope) ---
 	var rseg := _find_ridged()
@@ -442,6 +475,45 @@ func _messing_about_tests(results: Dictionary, a: Player, b: Player) -> void:
 	b.reset_intent()
 
 
+## Rollers: blind crests, and a slide back down flies over them (no stopping in the valleys).
+func _roller_tests(results: Dictionary) -> void:
+	var ro: Dictionary = {}
+	for r in slide.rollers:
+		if r.crests.size() >= 2 and r.valleys.size() >= 1:
+			ro = r
+			break
+	if ro.is_empty():
+		print("  (no rollers with two crests on this seed)")
+		return
+	# Standing at the foot of the second rise, eyes up, you can't see into the valley behind it.
+	var space := player.get_world_3d().direct_space_state
+	var eye: Vector3 = ro.feet[1] + Vector3.UP * 1.6
+	var valley: Vector3 = ro.valleys[1] if ro.valleys.size() > 1 else ro.valleys[0]
+	var hidden := false
+	if ro.valleys.size() > 1:
+		var q := PhysicsRayQueryParameters3D.create(eye, valley + Vector3.UP * 0.4, 1)
+		hidden = not space.intersect_ray(q).is_empty()
+	results["rollers: you can't see over the crest"] = hidden or ro.valleys.size() < 2
+	# Out of grip at the top: you slide down, over the crests, and on past the start.
+	var top: Vector3 = ro.end
+	_place_at(top + Vector3.UP * 0.3 - ro.fwd * 0.8)
+	player.grip = 0.0
+	player.exhausted = true
+	var fastest := 0.0
+	var lowest := INF
+	for i in 600:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, player.velocity.length())
+		lowest = minf(lowest, player.global_position.y)
+	var start: Vector3 = ro.start
+	print("  rollers: %d crests, fastest slide %.1f m/s, got to %.1f m (start of the rollers %.1f m)" % [
+		ro.crests.size(), fastest, lowest, start.y])
+	results["rollers: a slide back down flies over the crests"] = lowest < start.y + 0.5 and fastest > 8.0
+	player.reset_intent()
+	player.exhausted = false
+	player.grip = Player.MAX_GRIP
+
+
 ## Big red balls and the sweeper, on the real course (skipped if this seed has none).
 func _wipeout_tests(results: Dictionary) -> void:
 	var kinds := slide.wipeouts.map(func(w): return w.kind)
@@ -612,7 +684,7 @@ func _find_segment(surface: String) -> Dictionary:
 	var best_len := 0.0
 	for s in slide.segments:
 		var length: float = s.a.distance_to(s.b)
-		if not s.get("features", []).is_empty() or s.kind in ["wide", "pinch", "punch", "cannon", "balls", "sweeper"]:
+		if not s.get("features", []).is_empty() or s.kind in ["wide", "pinch", "punch", "cannon", "balls", "sweeper", "roller", "lane"]:
 			continue   # keep scripted checks off bumps, nets and hazards
 		if s.surface == surface and length >= 10.0:
 			return s

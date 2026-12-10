@@ -24,6 +24,7 @@ const SCRAMBLE_MULT := 1.0           ## Shift: full speed uphill (of WALK_SPEED)
 const JUMP_VELOCITY := 4.8
 const STEEP_DEG := 8.0               ## below this counts as flat (ledge, camp)
 const MAX_SLIDE_SPEED := 18.0
+const SLIDE_BOOST := 1.6             ## sliding downhill speeds up this much faster than real gravity
 const FOOT_MULT := 0.5                ## walking uphill on the slide: a fraction of WALK_SPEED...
 const CREEP_SPEED := 1.7              ## ...against this downhill creep (m/s at 20°, wet): slow going
 const FOOTING_TIME := 0.35            ## stop pushing uphill this long and your feet go
@@ -460,7 +461,9 @@ func _on_slope(n: Vector3, wish: Vector3, delta: float) -> void:
 		_slip_timer = 0.0
 
 	if sliding:
-		velocity += downhill * gravity * maxf(slip * sin(deg_to_rad(slope_deg)), 0.25) * delta
+		# Picking up speed downhill is boosted (fast and fun); coasting uphill over a crest is plain physics.
+		var boost := SLIDE_BOOST if velocity.dot(downhill) >= 0.0 else 1.0
+		velocity += downhill * gravity * maxf(slip * sin(deg_to_rad(slope_deg)) * boost, 0.25) * delta
 		velocity += (wish - downhill * wish.dot(downhill)).limit_length(1.0) * SLIDE_STEER * delta
 		if velocity.length() > MAX_SLIDE_SPEED:
 			velocity = velocity.normalized() * MAX_SLIDE_SPEED
@@ -479,7 +482,9 @@ func _on_flat(wish: Vector3, delta: float) -> void:
 	grip = minf(max_grip(), grip + GRIP_REGEN_FLAT * delta)
 	var horizontal := Vector3(velocity.x, 0, velocity.z)
 	if sliding:
-		horizontal = horizontal.move_toward(Vector3.ZERO, FLAT_SLIDE_DECEL * delta)
+		# Ledges, camps and mats stop a slide; a wet dip between rollers keeps your speed.
+		var slip: float = Surfaces.SLIP.get(surface, 1.0) if surface in ["wet", "ice", "slime"] else 0.0
+		horizontal = horizontal.move_toward(Vector3.ZERO, FLAT_SLIDE_DECEL / (1.0 + 5.0 * slip) * delta)
 		if horizontal.length() < 1.0:
 			sliding = false
 	else:

@@ -43,6 +43,8 @@ var camps: Array[Dictionary] = []
 ## Every step's lip (for tests / screenshots): {zone, lip, height}
 var steps: Array[Dictionary] = []
 var splits: Array[Dictionary] = []
+var routes: Array[Dictionary] = []       ## three-lane forks: {zone, lanes: [kind...], fork, merge}
+var rollers: Array[Dictionary] = []      ## {zone, crests: [Vector3], valleys: [Vector3]}
 var spawn := Vector3.ZERO
 var summit := Vector3.ZERO
 
@@ -71,6 +73,8 @@ func build(p_map: MapDef, seed_value: int) -> void:
 	platforms.clear()
 	steps.clear()
 	splits.clear()
+	routes.clear()
+	rollers.clear()
 	_p = Vector3.ZERO
 	_yaw = 0.0
 	_vis.seed = seed_value * 7919 + 13
@@ -91,12 +95,22 @@ func build(p_map: MapDef, seed_value: int) -> void:
 		_skin = Floor.skin_for(map, zone)
 		_skin_key = "%s/%d" % [map.id, zi]
 		var turn_dir := 1.0 if rng.randf() < 0.5 else -1.0
+		var weights := zone.pieces.duplicate()
+		for k in zone.course_kit:
+			if not zone.tube or k == "rollers":
+				weights[k] = weights.get(k, 0) + zone.course_kit[k]
 		for pi in zone.segments:
 			_piece_index = pi
-			var kind := _pick(zone.pieces)
-			if pi == 0 and kind in ["step", "split", "balls", "sweeper"]:
+			var kind := _pick(weights)
+			if pi == 0 and kind in ["step", "split", "balls", "sweeper", "routes", "gauntlet"]:
 				kind = "straight"   # start each zone gently
 			match kind:
+				"rollers":
+					_rollers(zi, zone)
+				"routes":
+					_routes(zi, zone)
+				"gauntlet":
+					_gauntlet(zi, zone)
 				"turn":
 					_turn(zi, zone, turn_dir if zone.spiral else 0.0)
 				"step":
@@ -407,6 +421,259 @@ func _block(xform: Transform3D, size: Vector3) -> CollisionShape3D:
 	col.shape = box
 	col.transform = xform
 	return col
+
+
+# --- Rollers, routes and gauntlets (the shared course kit, every map) ------------
+
+## Rollers: steep blind rises over crests. From the foot of a rise you see only the rise and
+## sky; what's in the valley behind (a bump, an island, handles, nothing) shows at the brow.
+## Sliding back down, you go fast down the rises and get flung over the crests.
+func _rollers(zi: int, zone: ZoneDef) -> void:
+	var humps := rng.randi_range(zone.roller_humps.x, zone.roller_humps.y)
+	var up := clampf(zone.slope_deg.y + 4.0, 24.0, 34.0)
+	var sections: Array = []
+	for h in humps:
+		sections.append({"len": rng.randf_range(7.0, 10.0), "deg": up, "tag": "up"})
+		sections.append({"len": 1.5, "deg": 0.0, "tag": "crest"})
+		sections.append({"len": rng.randf_range(4.0, 5.5), "deg": -rng.randf_range(10.0, 13.0), "tag": "dip"})
+		sections.append({"len": 2.5, "deg": 0.0, "tag": "valley"})
+	sections.append({"len": rng.randf_range(7.0, 9.0), "deg": up, "tag": "up"})
+	var out := _profile(zi, zone, _p, _fwd(), sections, zone.width, _roller_surface(zone), "roller")
+	for v: Dictionary in out.valleys:
+		_surprise(zone, v)
+	_p = out.end
+	_end_lip(zi, zone, out.segs.back())
+
+
+## A three-way fork: lanes side by side from a wide fork ledge to a wide merge ledge, each a
+## different way up. Slow and safe (ridges, a rest in the middle), rollers, or a steep
+## shortcut with a tall step that needs a boost or a haul. Pick your way, or split up.
+func _routes(zi: int, zone: ZoneDef) -> void:
+	var fwd := _fwd()
+	var right := _flat_basis(fwd).x
+	var lane_w := maxf(zone.width * 0.5, 4.0)
+	var gap := 1.0
+	var span := lane_w * 3 + gap * 2
+	var ledge := Vector3(span + 1.0, 1, 3.0)
+	_flat(_p + fwd * 1.5, ledge, "dry", "ledge", "fork")
+	_edge_walls(_p, fwd, ledge.x, zone.width)                                     # back: only the way down is open
+	_edge_walls(_p + fwd * 3.0, fwd, ledge.x, -1.0, lane_w, gap)                   # front: only the lanes
+	var start := _p + fwd * 3.0
+	var dist := rng.randf_range(24.0, 30.0)
+	var avg := deg_to_rad(clampf(lerpf(zone.slope_deg.x, zone.slope_deg.y, 0.5), 14.0, 24.0))
+	var rise := dist * tan(avg)
+	var kinds := ["ridges", "rollers", "shortcut"]
+	_shuffle(kinds)
+	for i in 3:
+		var a := start + right * (i - 1) * (lane_w + gap)
+		var first_seg := segments.size()
+		match kinds[i]:
+			"ridges":
+				# Two ridged ramps with a grip pad to rest on between: slow, sure, grip-hungry.
+				var run := (dist - 2.0) / 2.0
+				var ang := atan2(rise, dist - 2.0)
+				var r1 := _ramp(zi, zone, a, fwd, run / cos(ang), ang, lane_w, "wet", true, 0.0, 0.0, "lane")
+				_box(Transform3D(_flat_basis(fwd), r1.b + fwd * 1.0 - Vector3.UP * 0.5), Vector3(lane_w, 1.0, 2.0), "pad", "pad")
+				var r2 := _ramp(zi, zone, r1.b + fwd * 2.0, fwd, run / cos(ang), ang, lane_w, "wet", true, 0.0, 0.0, "lane")
+				_end_lip(zi, zone, r2, true)
+			"rollers":
+				var sections: Array = [
+					{"len": 0.0, "deg": 0.0, "tag": "up"},
+					{"len": 1.0, "deg": 0.0, "tag": "crest"},
+					{"len": 4.5, "deg": -14.0, "tag": "dip"},
+					{"len": 2.0, "deg": 0.0, "tag": "valley"},
+					{"len": 0.0, "deg": 0.0, "tag": "up"},
+				]
+				var ups := (dist - 7.5) / 2.0
+				var need := rad_to_deg(atan2(rise + 4.5 * tan(deg_to_rad(14.0)), ups * 2.0))
+				sections[0].len = ups
+				sections[0].deg = need
+				sections[4].len = ups
+				sections[4].deg = need
+				var out := _profile(zi, zone, a, fwd, sections, lane_w, _roller_surface(zone), "lane", rise)
+				for v: Dictionary in out.valleys:
+					_surprise(zone, v)
+				_end_lip(zi, zone, out.segs.back(), true)
+			"shortcut":
+				# Steep and plain, then a tall step: quickest, if someone boosts or hauls you.
+				var h := zone.step_height.y
+				var ang := atan2(rise - h, dist - STEP_LANDING)
+				var run := dist - STEP_LANDING
+				var c := _ramp(zi, zone, a, fwd, run / cos(ang), ang, lane_w, "wet", false, 0.0, 0.0, "lane")
+				_build_step(zi, zone, c.b, fwd, lane_w, h)
+		for k in range(first_seg, segments.size()):
+			segments[k]["route_lane"] = [routes.size(), i]   # lanes run side by side, not one after another
+	var top := start + fwd * dist + Vector3.UP * rise
+	_flat(top + fwd * 1.5, ledge, "dry", "ledge", "merge")
+	_edge_walls(top, fwd, ledge.x, -1.0, lane_w, gap)                              # back: only the lanes
+	_edge_walls(top + fwd * 3.0, fwd, ledge.x, zone.width)                         # front: only the way on
+	routes.append({"zone": zi, "lanes": kinds, "fork": _p, "merge": top, "fwd": fwd})
+	_p = top + fwd * 3.0
+
+
+## Low walls along the edge of a wide ledge (at `at`, across `fwd`), leaving open either the
+## middle `open_w` metres (where a narrower ramp joins) or, with lane_w, the three lanes (walling
+## the gaps between them). A fast slide hits a wall instead of flying off into the sky.
+func _edge_walls(at: Vector3, fwd: Vector3, span: float, open_w: float, lane_w := 0.0, gap := 0.0) -> void:
+	var basis := _flat_basis(fwd)
+	var pieces: Array = []   # [centre offset across, width]
+	if lane_w > 0.0:
+		for side: float in [-1.0, 1.0]:
+			pieces.append([side * (lane_w / 2.0 + gap / 2.0), gap + 0.2])                     # between lanes
+			var outer := lane_w * 1.5 + gap
+			pieces.append([side * (outer + span / 2.0) / 2.0, span / 2.0 - outer])             # past the outer lanes
+	else:
+		for side: float in [-1.0, 1.0]:
+			var w := span / 2.0 - open_w / 2.0
+			pieces.append([side * (open_w / 2.0 + w / 2.0), w])
+	for pc in pieces:
+		if float(pc[1]) <= 0.05:
+			continue
+		var c: Vector3 = at + basis.x * float(pc[0])
+		_box(Transform3D(basis, c + Vector3.UP * 0.4), Vector3(float(pc[1]), 0.8, 0.3), "dry", "wall")
+		_barrier(Transform3D(basis, c + Vector3.UP * (BARRIER_HEIGHT / 2 - 0.3)), Vector3(float(pc[1]), BARRIER_HEIGHT, 0.4))
+
+
+## A chained run, Total Wipeout style: blind rollers straight into the zone's hazards, back to
+## back, no ledge between. You find out what's next at the crest.
+func _gauntlet(zi: int, zone: ZoneDef) -> void:
+	var pool: Array = []
+	for k in ["punch", "cannon", "sweeper", "balls", "pinch"]:
+		if zone.pieces.has(k) and not zone.tube:
+			pool.append(k)
+	if pool.is_empty():
+		pool = ["pinch"]
+	var links := 2 if rng.randf() < 0.5 else 3
+	for i in links:
+		_rollers(zi, zone)
+		if i == links - 1 and links == 3:
+			break
+		match pool[rng.randi() % pool.size()]:
+			"punch": _punch(zi, zone)
+			"cannon": _cannon(zi, zone)
+			"sweeper": _sweeper(zi, zone)
+			"balls": _balls(zi, zone)
+			_: _flared(zi, zone, "pinch")
+
+
+## What's waiting in a valley: a bump or a grip island off to one side (steer into it to stop a
+## slide, or fly on down the middle), handles to grab, or nothing.
+func _surprise(zone: ZoneDef, v: Dictionary) -> void:
+	var pick := _pick({"bump": 3, "island": 2, "handles": 2, "none": 2})   # rng: same course everywhere
+	var w := float(v.w)
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var p: Vector3 = v.c
+	match pick:
+		"bump":
+			var bw := minf(3.0, w * 0.35)
+			features._bump(p + v.r * side * (w / 2 - bw / 2 - 0.3), v.f, v.r, v.n, bw)
+		"island":
+			features._island(p + v.r * side * (w / 2 - 1.6), v.f, v.r, v.n, 1.2)
+		"handles":
+			features._handles(p, v.f, v.r, v.n, w)
+
+
+func _roller_surface(zone: ZoneDef) -> String:
+	var s := _pick(zone.surfaces)
+	return "wet" if s in ["dry", "pad", "slime"] else s
+
+
+func _shuffle(a: Array) -> void:
+	for i in range(a.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t = a[i]
+		a[i] = a[j]
+		a[j] = t
+
+
+## A trough following a height profile: `sections` [{len (horizontal m), deg, tag}] joined with
+## smooth bends. Rises over 18° get ridges. If `rise` is given the profile is evened out to
+## end exactly that much higher. Returns {end, segs, valleys: [frame], crests: [Vector3]}.
+func _profile(zi: int, zone: ZoneDef, start: Vector3, fwd: Vector3, sections: Array, width: float,
+		surface: String, kind: String, rise := INF) -> Dictionary:
+	var ds := 0.6
+	var total := 0.0
+	for sec in sections:
+		total += float(sec.len)
+	var n := maxi(4, ceili(total / ds))
+	ds = total / n
+	var raw: Array[float] = []
+	var tags: Array[String] = []
+	for i in n:
+		var d := (i + 0.5) * ds
+		var acc := 0.0
+		var hit: Dictionary = sections.back()
+		for sec in sections:
+			acc += float(sec.len)
+			if d < acc:
+				hit = sec
+				break
+		raw.append(deg_to_rad(float(hit.deg)))
+		tags.append(String(hit.tag))
+	# Smooth the bends (about 1.8 m either side), then walk up the heights.
+	var ys: Array[float] = [0.0]
+	for i in n:
+		var sum := 0.0
+		var cnt := 0
+		for k in range(i - 3, i + 4):
+			if k >= 0 and k < n:
+				sum += raw[k]
+				cnt += 1
+		ys.append(ys[i] + ds * tan(sum / cnt))
+	if rise != INF:
+		var fix := rise - ys[n]
+		for i in n + 1:
+			ys[i] += fix * float(i) / n
+	var r := Vector3.UP.cross(fwd).normalized()
+	var cs: Array[Vector3] = []
+	for i in n + 1:
+		cs.append(start + fwd * ds * i + Vector3.UP * ys[i])
+	var frames: Array = []
+	for i in n + 1:
+		var f := (cs[mini(i + 1, n)] - cs[maxi(i - 1, 0)]).normalized()
+		frames.append({"c": cs[i], "f": f, "r": r, "n": f.cross(r).normalized(), "w": width})
+	_sweep(frames, width, surface, zone.tube)
+	var segs: Array = []
+	var valleys: Array = []
+	var crests: Array = []
+	var feet: Array = []
+	var since_ridge := RIDGE_SPACING * 0.5
+	for i in n:
+		var f := (cs[i + 1] - cs[i]).normalized()
+		var deg := rad_to_deg(asin(clampf(f.y, -1.0, 1.0)))
+		var seg := {
+			"zone": zi, "index": _piece_index, "a": cs[i], "b": cs[i + 1], "normal": frames[i].n, "right": r,
+			"surface": surface, "slope_deg": absf(deg), "ridges": false, "grabs": [] as Array[GrabLine],
+			"width": width, "kind": kind,
+		}
+		segments.append(seg)
+		segs.append(seg)
+		# Ridges up the steep rises: handholds, no collision.
+		if deg > 18.0 and tags[i] == "up":
+			since_ridge += ds
+			if since_ridge >= RIDGE_SPACING:
+				since_ridge = 0.0
+				var bas := Basis(r, frames[i].n, f)
+				var pos: Vector3 = cs[i] + frames[i].n * 0.1
+				_box(Transform3D(bas, pos), Vector3(width - 0.2, 0.2, 0.3), "dry", "ridge", false)
+				seg.grabs.append(_grab_line(pos + frames[i].n * 0.1, -f, r, width - 0.2, "ridge"))
+				seg.ridges = true
+		else:
+			since_ridge = RIDGE_SPACING * 0.5
+		# The foot of each rise, the middle of each valley, and the top of each crest.
+		if tags[i] == "up" and (i == 0 or tags[i - 1] != "up"):
+			feet.append(cs[i])
+		if tags[i] == "valley" and (i + 1 >= n or tags[i + 1] != "valley"):
+			var back := 0
+			while i - back - 1 >= 0 and tags[i - back - 1] == "valley":
+				back += 1
+			valleys.append(frames[i - back / 2])
+		if tags[i] == "crest" and (i + 1 >= n or tags[i + 1] != "crest"):
+			crests.append(cs[i])
+	if kind == "roller":
+		rollers.append({"zone": zi, "crests": crests, "feet": feet, "valleys": valleys.map(func(v): return v.c),
+			"start": start, "end": cs[n], "fwd": fwd})
+	return {"end": cs[n], "segs": segs, "valleys": valleys, "crests": crests}
 
 
 ## A sheer wall: a short run-up, then a face of `height` with a lip to grab on top.

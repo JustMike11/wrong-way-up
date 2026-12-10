@@ -37,7 +37,9 @@ different giant slide.
 - **Scramble** (Shift): full speed uphill in a burst (~4–5 s of grip).
 - **Sliding:** no digging in. Only grabbing something (E: ridges, handles, nets, ledge lips,
   teammates), a safe spot (grip mat, bump, shelf, ledge, camp) or a teammate's catch stops
-  you. You can jump mid-slide to reach a hold.
+  you. You can jump mid-slide to reach a hold. Slides are fast and fun: picking up speed
+  downhill is boosted (1.6× gravity), and wet / ice / slime flats keep your speed, so a slide
+  flies over roller crests. Dry ledges, camps, pads and the pool still stop you.
 - **Surfaces** are how slippery the slide is: wet (the slide), ice (faster), slime (nothing to
   hold: slide only), grip pads (footing). No wet / dry meter.
 - **Moves**: walk / scramble, jump, dive, grab, brace, let go, slide on purpose.
@@ -109,6 +111,15 @@ length. Players pick a map in the lobby; each map has its own daily seed and lea
   **splits** (a steep slippery chute beside a ridged lane with a step), **wide** open
   sections (flare to 13–16 m, full of features to pick a route through) and **pinches**
   (one steep ~4 m gap), and Total Wipeout pieces: **balls** and **sweeper** (see Hazards).
+- **Shared course kit, every map** (`ZoneDef.course_kit`, added on top of each zone's pieces;
+  tube zones get rollers only; a map can change or zero it per zone):
+  - **Rollers**: steep blind rises over crests, each with a dip and a valley behind. From
+    the foot of a rise you see only the rise and sky; what's in the valley (a bump or grip
+    island off to one side, handles, or nothing) shows at the brow. Slides fly over them.
+  - **Routes**: a three-way fork, lanes side by side between wide walled ledges: slow ridged
+    (with a grip pad halfway), rollers, or a steep shortcut with a tall step (boost / haul).
+  - **Gauntlet**: a chained run, rollers straight into the zone's hazards (punch, cannon,
+    sweeper, balls, or a pinch), back to back, no ledge between.
   Plain ramps get **features** by zone weight: bumps, grip islands,
   cargo nets, handles, side shelves (`scripts/slide/features.gd`). U-shaped troughs,
   smooth swept curves, **tube** zones with a roof, platforms resting on cloud puffs. Kit pieces are shared; maps reskin and
@@ -206,6 +217,7 @@ armbands; cosmetics later. Each map has its own palette.
    Still to do: wrecking balls, spinning platforms, slime cannons, sprinklers, waves, items
 6. ✅ Route rework (pulled forward): smooth banked turns, spirals, steps, splits, troughs,
    tubes, cloud puffs under platforms, no self-intersection. Still to do: hazards per zone, half-pipes
+6a. ✅ Course kit for every map: rollers (blind crests), three-way routes, gauntlets; faster slides
 6b. ✅ Ferrymen water (foam streaks, ripples, waterfall sheets on wet steps) and first
    Blender prop set (`tools/blender/build_park.py`, 9 water-park props) dressing pools,
    camps, summit and sky

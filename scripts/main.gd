@@ -56,6 +56,10 @@ func _ready() -> void:
 			var hs := HazardShots.new()
 			hs.out_dir = String(args["hazardshots"]) if args["hazardshots"] is String else "/tmp/hazards"
 			add_child(hs)
+		if args.has("courseshots"):
+			var cs := CourseShots.new()
+			cs.out_dir = String(args["courseshots"]) if args["courseshots"] is String else "/tmp/course"
+			add_child(cs)
 		if args.has("messshots"):
 			var ms := MessShots.new()
 			ms.out_dir = String(args["messshots"]) if args["messshots"] is String else "/tmp/mess"
@@ -103,7 +107,7 @@ func _clear() -> void:
 ## screenshot tour keep the fixed size.
 func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest") \
-			or args.has("armshots") or args.has("hazardshots") or args.has("messshots"):
+			or args.has("armshots") or args.has("hazardshots") or args.has("messshots") or args.has("courseshots"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 

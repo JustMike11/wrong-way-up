@@ -32,6 +32,7 @@ godot --headless -- --map=big_slide --seed=42 --stepprobe   # try every step sol
 godot -- --map=big_slide --seed=42 --armshots=/tmp/arms     # first-person arm poses, ~1 min
 godot -- --map=big_slide --seed=42 --hazardshots=/tmp/hz    # each moving hazard mid-action, ~1 min
 godot -- --map=big_slide --seed=42 --messshots=/tmp/mess    # carry / throw / beach balls, ~1 min
+godot -- --map=big_slide --seed=42 --courseshots=/tmp/course  # rollers and a route fork, ~1 min
 godot -- --shots=/tmp/shots                     # screenshot tour, ~10 min (needs a display; headless box:
   # xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 --resolution 1600x900 -- --shots=DIR)
 ```
