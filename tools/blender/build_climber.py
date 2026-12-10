@@ -500,7 +500,7 @@ def _foot_parts(side, mat, inflate=0.0):
 
 
 ARM_RADII = [0.074, 0.068, 0.062, 0.058, 0.056, 0.048]        # shoulder -> wrist
-LEG_RADII = [0.125, 0.112, 0.095, 0.082, 0.084, 0.07, 0.052]   # hip -> ankle
+LEG_RADII = [0.098, 0.088, 0.076, 0.066, 0.068, 0.056, 0.044]  # hip -> ankle
 
 
 def _skin_weights(mesh_obj, joints):
@@ -553,6 +553,23 @@ def _skin_weights(mesh_obj, joints):
         for n, x in w.items():
             if x > 0.01:
                 groups[n].add([i], x, "REPLACE")
+    return weights
+
+
+def _copy_weights(obj, src_obj, src_weights, joints):
+    """Give each vertex of a clothing layer the weights of the nearest bit of skin under it, so
+    the clothes bend exactly with the body (no skin poking through at the joints)."""
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(src_obj.data.vertices))
+    for i, v in enumerate(src_obj.data.vertices):
+        tree.insert(v.co, i)
+    tree.balance()
+    groups = {n: obj.vertex_groups.new(name=n) for n in joints}
+    for v in obj.data.vertices:
+        _, i, _ = tree.find(v.co)
+        for n, x in src_weights[i].items():
+            if x > 0.01:
+                groups[n].add([v.index], x, "REPLACE")
 
 
 def _trim(obj, keep):
@@ -564,50 +581,142 @@ def _trim(obj, keep):
     bm.free()
 
 
-def body_rig():
-    """The skinned body: [body_skin, sleeves, shorts_legs, armature]. Sleeves (MAT-tint_vest) and
-    shorts legs (MAT-shorts) are layers the game shows or hides per outfit."""
-    import bpy
-    joints = rig_joints()
-    sk = skin()
-    # The skin: torso, arms to the wrists, legs, feet, all fused into one surface.
-    parts = torso_parts(sk)
+def body_parts(mat, joints, inflate=0.0, feet=True):
+    """The whole body as overlapping blobs: torso, arms to the wrists, legs, (feet)."""
+    parts = torso_parts(mat, inflate)
+    for side in ("L", "R"):
+        parts += _chain(joints["UpperArm." + side][0], joints["ForeArm." + side][1], ARM_RADII, mat, inflate)
+        parts += _chain(joints["Thigh." + side][0], joints["Shin." + side][1], LEG_RADII, mat, inflate)
+        if feet:
+            parts += _foot_parts(-1 if side == "L" else 1, mat, inflate)
+    return parts
+
+
+def body_region(c, joints):
+    """Which part of the body (rest pose) a point is on: ("arm", 0 shoulder .. 1 wrist),
+    ("leg", 0 hip .. 1 ankle) or ("torso", 0)."""
     for side in ("L", "R"):
         a = joints["UpperArm." + side][0]
         w = joints["ForeArm." + side][1]
-        parts += _chain(a, w, ARM_RADII, sk)
-        h = joints["Thigh." + side][0]
-        k = joints["Shin." + side][1]
-        parts += _chain(h, k, LEG_RADII, sk)
-        parts += _foot_parts(-1 if side == "L" else 1, sk)
-    kit.fuse(parts, sk, voxel=0.009, smoothing=24, keep=0.14)
-    body = kit.finish("body_skin")
-    # Sleeves: the arms a little fatter, shoulder to a cuff above the wrist.
-    vest = kit.material("MAT-tint_vest", TINT, roughness=0.6)
-    sparts = []
-    for side in ("L", "R"):
-        sparts += _chain(joints["UpperArm." + side][0], joints["ForeArm." + side][1], ARM_RADII, vest, inflate=0.012)
-    kit.fuse(sparts, vest, voxel=0.008, smoothing=12, keep=0.15)
-    sleeves = kit.finish("sleeves")
+        ab = w - a
+        t = (c - a).dot(ab) / ab.length_squared
+        if t > 0.03 and abs(c.x) > 0.19 and (c - (a + ab * max(0.0, min(1.0, t)))).length < 0.13:
+            return "arm", t
+    if c.z < 0.84:
+        return "leg", (0.86 - c.z) / 0.84
+    return "torso", 0.0
 
-    def on_arm(c):
-        for side in ("L", "R"):
-            a = joints["UpperArm." + side][0]
-            w = joints["ForeArm." + side][1]
-            t = (c - a).dot((w - a).normalized()) / (w - a).length
-            if -0.08 < t < 0.9:
-                return True
-        return False
-    _trim(sleeves, on_arm)
-    # Shorts legs: the top of each thigh a little fatter.
-    sh = kit.material("MAT-shorts", NAVY, roughness=0.7)
-    lparts = []
-    for side in ("L", "R"):
-        h = joints["Thigh." + side][0]
-        lparts += _chain(h, h + Vector((0, 0, -0.24)), LEG_RADII[:3], sh, inflate=0.016)
-    kit.fuse(lparts, sh, voxel=0.008, smoothing=12, keep=0.2)
-    shorts = kit.finish("shorts_legs")
-    _trim(shorts, lambda c: 0.62 < c.z < 0.86)
+
+WHITE_RGB = (0.95, 0.95, 0.93)
+
+
+def outfits():
+    """Every outfit's clothing layer: id -> (inflate, keep(c, part, t), paint(c, part, t), mats).
+    Built over the whole body so it bends with it; extras that stick out (banana peel, shark fin,
+    flamingo ring) are rigid models in build_cosmetics.py."""
+    vest = kit.material("MAT-tint_vest", TINT, roughness=0.55)
+    navy = kit.material("MAT-shorts", NAVY, roughness=0.7)
+    tint = kit.material("MAT-tint_shorts", TINT, roughness=0.6)
+    tint_shiny = kit.material("MAT-tint_swim", TINT, roughness=0.3)
+    white = kit.material("MAT-white", WHITE_RGB, roughness=0.6)
+    banana = kit.material("MAT-banana", (1.0, 0.84, 0.12), roughness=0.55)
+    spot = kit.material("MAT-banana_spot", (0.4, 0.25, 0.08), roughness=0.7)
+    shark = kit.material("MAT-shark", (0.42, 0.5, 0.6), roughness=0.5)
+
+    def cups(c):
+        return 1.17 < c.z < 1.32 and c.y > 0.0 and any(
+            (c.x - x) ** 2 + ((c.z - 1.235) * 1.1) ** 2 < 0.072 ** 2 for x in (-0.085, 0.085))
+
+    def outer_stripe(c, part):
+        return (abs(c.x) > 0.165) if part == "torso" else (abs(c.x) > HIP[0] + 0.06)
+
+    return {
+        "rash_vest": (0.014, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.43) or (p == "arm" and t < 0.92)
+                      or (p == "leg" and t < 0.3),
+                      lambda c, p, t: 0 if p == "arm" or (p == "torso" and c.z > 0.97) else 1, [vest, navy]),
+        "board_shorts": (0.02, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.0) or (p == "leg" and t < 0.34),
+                         lambda c, p, t: 1 if outer_stripe(c, p) else 0, [tint, white]),
+        "flamingo_float": (0.02, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.0) or (p == "leg" and t < 0.34),
+                           lambda c, p, t: 1 if outer_stripe(c, p) else 0, [tint, white]),
+        "budgie_smugglers": (0.007, lambda c, p, t: p == "torso" and 0.79 < c.z < 0.95 - 0.04 * max(0.0, -c.y) / 0.1,
+                             lambda c, p, t: 0, [tint_shiny]),
+        "bikini": (0.007, lambda c, p, t: p == "torso" and (0.8 < c.z < 0.94 or cups(c) or (1.2 < c.z < 1.24 and c.y <= 0.02)),
+                   lambda c, p, t: 0, [tint_shiny]),
+        "stripy_swimsuit": (0.012, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.4
+                                                    and not (c.z > 1.3 and abs(c.x) < 0.09 and c.y > 0.05))
+                            or (p == "leg" and t < 0.2),
+                            lambda c, p, t: int(c.z / 0.05) % 2, [tint, white]),
+        "banana_suit": (0.028, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.42) or (p == "arm" and t < 0.92)
+                        or (p == "leg" and t < 0.12),
+                        lambda c, p, t: 1 if (int(c.x * 31 + 7) * 13 + int(c.z * 29) * 7) % 41 == 0 else 0, [banana, spot]),
+        "shark_suit": (0.024, lambda c, p, t: (p == "torso" and 0.7 < c.z < 1.42) or (p == "arm" and t < 0.92)
+                       or (p == "leg" and t < 0.12),
+                       lambda c, p, t: 1 if p == "torso" and c.y > 0.06 and abs(c.x) < 0.13 and c.z < 1.3 else 0,
+                       [shark, white]),
+    }
+
+
+# Clean hems: where each outfit is cut, so its edges are straight lines, not ragged triangles.
+# heights (z) cut across the body; arm cuts at t along the arm; leg cuts at t down the leg.
+def _leg_z(t):
+    return 0.86 - t * 0.84
+
+
+HEMS = {
+    "rash_vest": {"z": [1.43, 0.97, 0.7, _leg_z(0.3)], "arm": [0.92]},
+    "board_shorts": {"z": [1.0, 0.7, _leg_z(0.34)]},
+    "flamingo_float": {"z": [1.0, 0.7, _leg_z(0.34)]},
+    "budgie_smugglers": {"z": [0.79, 0.95, 0.91]},
+    "bikini": {"z": [0.8, 0.94, 1.2, 1.24, 1.17, 1.32]},
+    "stripy_swimsuit": {"z": [1.4, 1.3, 0.7, _leg_z(0.2)] + [k * 0.05 for k in range(13, 28)]},
+    "banana_suit": {"z": [1.42, 0.7, _leg_z(0.12)], "arm": [0.92]},
+    "shark_suit": {"z": [1.42, 1.3, 0.7, _leg_z(0.12)], "arm": [0.92]},
+}
+
+
+def _hem(bm, co, no):
+    import bmesh
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
+
+
+def body_rig():
+    """The skinned body: [body_skin, outfit_<id> clothing layers..., armature]. The game shows the
+    one clothing layer for your outfit. Clothes are the body's own shape a little fatter, with
+    each vertex weighted like the skin under it, so they bend together."""
+    import bpy
+    import bmesh
+    joints = rig_joints()
+    sk = skin()
+    kit.fuse(body_parts(sk, joints), sk, voxel=0.009, smoothing=24, keep=0.14)
+    body = kit.finish("body_skin")
+    layers = []
+    for oid, (inflate, keep, paint, mats) in outfits().items():
+        kit.fuse(body_parts(mats[0], joints, inflate, feet=False), mats[0], voxel=0.009, smoothing=24, keep=0.14)
+        layer = kit.finish("outfit_" + oid)
+        for m in mats[1:]:
+            layer.data.materials.append(m)
+        bm = bmesh.new()
+        bm.from_mesh(layer.data)
+        hems = HEMS.get(oid, {})
+        for z in hems.get("z", []):
+            _hem(bm, Vector((0, 0, z)), Vector((0, 0, 1)))
+        for t in hems.get("arm", []):
+            for side in ("L", "R"):
+                a = joints["UpperArm." + side][0]
+                w = joints["ForeArm." + side][1]
+                _hem(bm, a + (w - a) * t, (w - a).normalized())
+        gone = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            part, t = body_region(c, joints)
+            if keep(c, part, t):
+                f.material_index = paint(c, part, t)
+            else:
+                gone.append(f)
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        bm.to_mesh(layer.data)
+        bm.free()
+        layers.append(layer)
     # Armature.
     arm_data = bpy.data.armatures.new("body_rig")
     arm = bpy.data.objects.new("body_rig", arm_data)
@@ -625,12 +734,14 @@ def body_rig():
             b.use_connect = False
         made[n] = b
     bpy.ops.object.mode_set(mode="OBJECT")
-    for obj in (body, sleeves, shorts):
-        _skin_weights(obj, joints)
+    weights = _skin_weights(body, joints)
+    for obj in [body] + layers:
+        if obj is not body:
+            _copy_weights(obj, body, weights, joints)
         obj.parent = arm
         mod = obj.modifiers.new("rig", "ARMATURE")
         mod.object = arm
-    return [body, sleeves, shorts, arm]
+    return [body] + layers + [arm]
 
 
 def _pose_limb(obj, joint, direction):

@@ -28,6 +28,15 @@ var _t := 0.0
 var _last_pos := Vector3.INF
 var _speed := 0.0
 var _last_flags := 0
+## Ragdoll: the body's own spin while it tumbles limp through the air (Player turns it by this),
+## and the hands and feet as loose weights on springs, lagging and flopping.
+var tumble := Quaternion.IDENTITY
+var _vel := Vector3.ZERO
+var _flop_p: Array[Vector3] = []   ## hands L R, feet L R (world)
+var _flop_v: Array[Vector3] = []
+var _flopping := false
+const FLOP_ARMS := Vector3(0.6, 1.25, 0.05)   ## where limp arms drift (body space, x mirrored)
+const FLOP_LEGS := Vector3(0.24, 0.1, 0.12)
 
 
 func _init(player: Player = null, p_colour := Color.WHITE, p_look: Dictionary = {}) -> void:
@@ -70,13 +79,9 @@ func _build() -> void:
 	else:
 		_torso.add_child(rig)
 		_skel = rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-		var sleeves: Variant = o.get("sleeves", "vest")
-		var sl := rig.find_child("sleeves", true, false) as Node3D
-		if sl:
-			sl.visible = not (sleeves is String and sleeves == "bare")
-		var legs := rig.find_child("shorts_legs", true, false) as Node3D
-		if legs:
-			legs.visible = o.get("legs", "band") == "band"
+		# One clothing layer per outfit, skinned to the same skeleton: show yours.
+		for mi in rig.find_children("outfit_*", "MeshInstance3D", true, false):
+			(mi as Node3D).visible = mi.name == "outfit_" + look.outfit
 	var head := Climber.model("head")
 	if head:
 		_torso.add_child(head)
@@ -164,6 +169,49 @@ func _pose_limb(i: int, target: Vector3, pole: Vector3) -> Array:
 	return [from_skel * tip, (from_skel.basis * (tip - j)).normalized()]
 
 
+## Ragdoll. While FLOPPY the hands and feet are loose weights: pulled gently towards a limp
+## spread, dragged down by gravity, and left behind when the body moves, so they flop and
+## flail. In the air the whole body tumbles head over heels (faster the faster it's going);
+## afterwards it eases back upright.
+func _ragdoll(f: int, delta: float, hands: Array[Vector3], feet: Array[Vector3]) -> void:
+	var floppy := f & Player.Flag.FLOPPY != 0
+	if floppy and f & Player.Flag.AIRBORNE and delta > 0.0:
+		var flat := Vector3(_vel.x, 0, _vel.z)
+		var axis := flat.cross(Vector3.UP).normalized() * -1.0 if flat.length() > 0.5 else Vector3.RIGHT
+		tumble = (Quaternion(axis, (3.0 + _vel.length() * 0.7) * delta) * tumble).normalized()
+	else:
+		tumble = tumble.slerp(Quaternion.IDENTITY, 1.0 - exp(-7.0 * delta))
+	if not floppy or delta <= 0.0 or not is_inside_tree():
+		_flopping = false
+		return
+	var ends: Array[Vector3] = [hands[0], hands[1], feet[0], feet[1]]
+	if not _flopping:
+		_flopping = true
+		_flop_p.clear()
+		_flop_v.clear()
+		for e in ends:
+			_flop_p.append(to_global(e))
+			_flop_v.append(_vel)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var limp: Vector3 = FLOP_ARMS if i < 2 else FLOP_LEGS
+		var target := to_global(Vector3(limp.x * side, limp.y, limp.z) + Vector3(sin(_t * 11.0 + i * 1.7), cos(_t * 9.0 + i), 0.0) * 0.12)
+		var root := to_global(Vector3(SHOULDER.x * side, SHOULDER.y, 0) if i < 2 else Vector3(HIP.x * side, HIP.y, 0))
+		var reach := 0.56 if i < 2 else 0.82
+		_flop_v[i] += ((target - _flop_p[i]) * 28.0 + Vector3.DOWN * 9.8) * delta
+		_flop_v[i] *= exp(-2.5 * delta)
+		_flop_p[i] += _flop_v[i] * delta
+		var off := _flop_p[i] - root
+		if off.length() > reach:   # an arm or a leg only stretches so far: yanked along
+			_flop_p[i] = root + off.normalized() * reach
+			_flop_v[i] = _flop_v[i].lerp(_vel, 0.5)
+		var local := to_local(_flop_p[i])
+		if i < 2:
+			hands[i] = local
+		else:
+			feet[i - 2] = local
+
+
 ## Silly bits move: the propeller spins (faster the faster you go), googly pupils rattle.
 func _animate(delta: float) -> void:
 	if _propeller:
@@ -186,9 +234,10 @@ func _animate(delta: float) -> void:
 func pose(f: int, delta: float) -> void:
 	_t += delta
 	_last_flags = f
-	var pos := global_position
+	var pos := p.global_position if p else global_position
 	if _last_pos != Vector3.INF and delta > 0.0:
 		var v := (pos - _last_pos) / delta
+		_vel = _vel.lerp(v, 1.0 - exp(-10.0 * delta))
 		_speed = lerpf(_speed, Vector2(v.x, v.z).length(), 1.0 - exp(-8.0 * delta))
 	_last_pos = pos
 	_phase += delta * _speed * 2.4
@@ -202,12 +251,12 @@ func pose(f: int, delta: float) -> void:
 		var swing := sin(_phase + (0.0 if side < 0 else PI))
 		if f & Player.Flag.CARRYING:
 			palms_in = false
-			hands.append(Vector3(side * 0.2, 2.1, -0.05))       # arms up, holding a mate overhead
+			hands.append(Vector3(side * 0.14, 2.08, side * 0.3))   # arms up: one hand under their chest, one under their legs
 			feet.append(Vector3(side * 0.16, 0.03 + maxf(0.0, swing) * 0.08, -0.2 * swing))
 			grip = true
 		elif f & Player.Flag.CARRIED:
-			hands.append(Vector3(side * 0.3, 1.95 + 0.1 * sin(_t * 9.0 + side), -0.2))   # flying!
-			feet.append(Vector3(side * 0.14, 0.0, 0.15))
+			hands.append(Vector3(side * 0.3, 1.85 + 0.08 * sin(_t * 9.0 + side), -0.25))   # superman arms, flying!
+			feet.append(Vector3(side * 0.12, 0.02 + 0.06 * sin(_t * 7.0 - side), 0.12))
 		elif ball:
 			hands.append(Vector3(side * (Props.RADIUS + 0.02), Props.HOLD_UP, -Props.HOLD_FWD + 0.05))   # round the ball
 			feet.append(Vector3(side * 0.11, 0.03 + maxf(0.0, swing) * 0.1, -0.25 * swing * clampf(_speed / 4.0, 0.0, 1.0)))
@@ -237,6 +286,7 @@ func pose(f: int, delta: float) -> void:
 			feet.append(Vector3(side * 0.11, 0.03 + maxf(0.0, swing) * 0.12 * amt, -0.32 * amt * swing))
 	_torso.position.y = -drop
 	_animate(delta)
+	_ragdoll(f, delta, hands, feet)
 	if _skel == null:
 		return
 	for i in 2:

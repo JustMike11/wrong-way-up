@@ -75,12 +75,14 @@ const CARRY_SPEED := 0.7             ## walking with someone over your head
 const THROW_SPEED := 9.0             ## throwing a teammate: forwards...
 const THROW_LIFT := 5.0              ## ...and up
 const BALL_THROW := 14.0             ## throwing a beach ball
+const FLOP_TIME := 1.6               ## go limp this long after a punch, a bonk or being thrown
+const FLOP_FALL := 0.9               ## ...and while falling free for longer than this
 
 const MOUSE_SENS := 0.0025
 const EYE_HEIGHT := 1.6
 const HANG_EYE_HEIGHT := 1.0         ## hanging on a teammate: eyes lower
 const SEND_INTERVAL := 0.05          ## 20 state packets a second
-enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32, CARRYING = 64, CARRIED = 128 }
+enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32, CARRYING = 64, CARRIED = 128, FLOPPY = 256, AIRBORNE = 512 }
 const GROUP := "climbers"
 
 var gravity := 9.8
@@ -145,6 +147,7 @@ signal wardrobe_requested
 var _fp_arms: FirstPersonArms
 var throw_requested := false
 var _carry_check := 0.0              ## how long since we picked them up (they must say yes)
+var _flop_timer := 0.0               ## limp (ragdoll) for this long
 var _climbed_timer := 0.0
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
 var bounces := 0
@@ -234,6 +237,8 @@ func flags() -> int:
 	if exhausted: f |= Flag.EXHAUSTED
 	if carrying: f |= Flag.CARRYING
 	if carried_by: f |= Flag.CARRIED
+	if _flop_timer > 0.0 or air_time > FLOP_FALL: f |= Flag.FLOPPY
+	if not is_on_floor() and not is_hanging() and not hanging_player and not carried_by: f |= Flag.AIRBORNE
 	if scramble_held and slope_deg > STEEP_DEG and input_dir.y > 0.1: f |= Flag.SCRAMBLING
 	return f
 
@@ -279,6 +284,7 @@ func teleport(pos: Vector3) -> void:
 	air_time = 0.0
 	last_ground_y = pos.y
 	_knock_timer = 0.0
+	_flop_timer = 0.0
 	carrying = null
 	carried_by = null
 
@@ -333,8 +339,9 @@ func _physics_process(delta: float) -> void:
 	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
 	_air_time = maxf(0.0, _air_time - delta)
 	_knock_timer = maxf(0.0, _knock_timer - delta)
+	_flop_timer = maxf(0.0, _flop_timer - delta)
 	_climbed_timer = maxf(0.0, _climbed_timer - delta)
-	if is_on_floor() or is_hanging() or hanging_player or _held:
+	if is_on_floor() or is_hanging() or hanging_player or _held or carried_by:
 		air_time = 0.0
 		last_ground_y = global_position.y
 	else:
@@ -643,6 +650,7 @@ func knock(impulse: Vector3) -> bool:
 	if _knock_timer > 0.0:
 		return false
 	_knock_timer = KNOCK_COOLDOWN
+	_flop_timer = FLOP_TIME
 	knocks += 1
 	if is_hanging():
 		_let_go(true)
@@ -909,6 +917,7 @@ func _thrown(v: Vector3) -> void:
 	carried_by = null
 	velocity = v
 	_air_time = 0.3
+	_flop_timer = FLOP_TIME * 0.8
 	sliding = v.length() > 3.0
 
 
@@ -1005,10 +1014,39 @@ func _pose_body() -> void:
 		_body.global_basis = Basis(x, up_slope, back)
 		_body.position = Vector3.ZERO
 	elif f & Flag.CARRIED:
-		# Held up overhead like a plank, superman-style: tipped forward, centred over the carrier.
-		_body.basis = Basis(Vector3.RIGHT, -PI / 2)
-		_body.position = Vector3(0, -0.15, 0.9)
+		# Held up overhead, lying along the carrier, face down, head their way, on both their hands.
+		var carrier := _carrier_below()
+		var face := Basis(Vector3.UP, carrier.rotation.y if carrier else rotation.y)
+		_body.global_basis = face * Basis(Vector3.RIGHT, -PI / 2)
+		var at := carrier.global_position if carrier else global_position - Vector3.UP * 2.0
+		_body.global_position = at + Vector3.UP * 2.12 + face * Vector3(0, 0, 0.9)
+	elif f & Flag.FLOPPY and not (f & Flag.AIRBORNE) and f & Flag.SLIDING:
+		# Limp on the slide: flat on your back, feet first down the slope.
+		var up_slope := -downhill_here()
+		var n := (Vector3.UP - up_slope * Vector3.UP.dot(up_slope)).normalized()   # the slope's normal
+		var y := (up_slope - n * up_slope.dot(n)).normalized()
+		var z := -n
+		var lie := Basis(y.cross(z).normalized(), y, z)
+		_body.global_basis = lie
+		_body.global_position = global_position + n * 0.18 - y * 0.3
+	elif f & Flag.FLOPPY:
+		# Tumbling through the air (the body keeps its own spin, see ClimberBody).
+		var tb := Basis(_body.tumble)
+		var pivot := global_position + Vector3.UP * 0.9
+		_body.global_basis = tb * Basis(Vector3.UP, rotation.y)
+		_body.global_position = pivot - tb * Vector3.UP * 0.9
 	else:
 		_body.basis = Basis.IDENTITY
 		_body.position = Vector3.ZERO
 	_body.pose(f, get_physics_process_delta_time())
+
+
+## The teammate holding you up (on any machine: whoever's carrying, right under you).
+func _carrier_below() -> Player:
+	if carried_by and is_instance_valid(carried_by):
+		return carried_by
+	for n in get_tree().get_nodes_in_group(GROUP):
+		var c := n as Player
+		if c != self and c.flags() & Flag.CARRYING and c.global_position.distance_to(global_position - Vector3.UP * 2.0) < 1.2:
+			return c
+	return null

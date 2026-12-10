@@ -419,6 +419,23 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 
 	await _messing_about_tests(results, a, b)
 	await _look_tests(results, a, b)
+	await _ragdoll_tests(results, b)
+
+
+## Ragdoll: a punched mate goes floppy and tumbles through the air, then comes back upright.
+func _ragdoll_tests(results: Dictionary, b: Player) -> void:
+	_reset(b, slide.spawn)
+	await _frames(20)
+	b.knock(Vector3(0, 7, 5))
+	var floppy := false
+	var spun := 0.0
+	for i in 40:
+		await get_tree().physics_frame
+		floppy = floppy or bool(b.flags() & Player.Flag.FLOPPY)
+		spun = maxf(spun, b._body.tumble.get_angle())
+	await _frames(150)
+	results["ragdoll: knocked = floppy, tumbling (%.0f°), then upright again" % rad_to_deg(spun)] = floppy \
+		and spun > 0.5 and not (b.flags() & Player.Flag.FLOPPY) and b._body.tumble.get_angle() < 0.1
 
 
 ## Cosmetics: every item is built, presents are on the course, grabbing one unlocks it and
@@ -426,10 +443,19 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 func _look_tests(results: Dictionary, a: Player, b: Player) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cosmetics.save_path))
 	var missing: Array[String] = []
-	for id in Cosmetics.ITEMS.keys() + ["banana_top", "shark_hood", "prize", "changing_hut"]:
+	var rig := Climber.model("body_rig")
+	for id in Cosmetics.ITEMS:
+		if Cosmetics.ITEMS[id].slot == "outfit":
+			if rig == null or rig.find_child("outfit_" + id, true, false) == null:
+				missing.append("outfit_" + id)   # the clothes: a layer of the skinned body
+		elif not ResourceLoader.exists("res://assets/models/cosmetics/%s/%s.glb" % [id, id]):
+			missing.append(id)
+	if rig:
+		rig.free()
+	for id in ["banana_top", "shark_hood", "prize", "changing_hut"]:
 		if not ResourceLoader.exists("res://assets/models/cosmetics/%s/%s.glb" % [id, id]):
 			missing.append(id)
-	for part in ["torso", "head", "upper_arm_bare", "forearm_bare", "thigh_bare"]:
+	for part in ["head", "upper_arm_bare", "forearm_bare"]:
 		if not ResourceLoader.exists("res://assets/models/climber/%s/%s.glb" % [part, part]):
 			missing.append(part)
 	if not missing.is_empty():
@@ -459,8 +485,9 @@ func _look_tests(results: Dictionary, a: Player, b: Player) -> void:
 	run.request_look({"outfit": "banana_suit", "hat": "", "face": "googly_goggles", "arms": "giant_armbands"}, b)
 	await _frames(2)
 	var body: ClimberBody = b._body
+	var layer := body.find_child("outfit_banana_suit", true, false) as Node3D if body else null
 	results["looks: a mate changes into a banana suit"] = b.look.outfit == "banana_suit" and body != null \
-		and body.find_child("banana_suit", true, false) != null and body.find_child("banana_top", true, false) != null \
+		and layer != null and layer.visible and body.find_child("banana_top", true, false) != null \
 		and body._pupils.size() == 2
 	run.request_look(Cosmetics.DEFAULT_LOOK, b)
 
@@ -499,6 +526,9 @@ func _messing_about_tests(results: Dictionary, a: Player, b: Player) -> void:
 	await _frames(6)
 	results["mess about: lift a teammate over your head"] = a.carrying == b and b.carried_by == a \
 		and b.global_position.y > a.global_position.y + 1.3
+	# Held up lying flat along the carrier: their body's up runs the way the carrier faces.
+	var bb: Basis = b._body.global_basis
+	results["mess about: a carried mate lies flat along you"] = absf(bb.y.y) < 0.2 and bb.y.dot(-a.global_basis.z) > 0.8
 	var start := b.global_position
 	a.throw_requested = true
 	await _frames(2)

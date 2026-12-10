@@ -336,3 +336,19 @@
   (bend axis: elbows +X, knees -X) to the reached frame; hands (HandRig) sit at the wrists,
   armbands ride the upper arms. Same poses as before. First-person arms are unchanged.
 - Tests: maptest, selftest, net test PASS. Line-up and action shots checked front and back.
+
+## 2026-12-10 — 0.17 Skinned clothes, slimmer legs, carry along, ragdoll
+- Clothes were rigid torso shells and the bending body poked through in patches. Now every
+  outfit is a layer of body_rig: the body's own blobs a little fatter, trimmed per outfit, with
+  straight hems (bisect cuts at the waist, legs, sleeves and every stripe), each vertex weighted
+  like the nearest skin, so they bend together. Outfit models keep only rigid extras (banana
+  peel, shark fin and tail, flamingo ring, bikini straps). Old torso / garment models removed.
+- Legs slimmed (thigh 0.098 at the hip). Armbands 0.088 inner radius (sat inside the arm).
+- Carry: the carried mate lies along the carrier, face down, held on both hands (one under the
+  chest, one under the legs), found on any machine as whoever's CARRYING right underneath.
+- Ragdoll: Flag.FLOPPY (1.6 s after a knock / bonk, 1.3 s after being thrown, or falling free
+  > 0.9 s) and Flag.AIRBORNE. ClimberBody: hands and feet become loose weights on springs with
+  gravity, left behind by the body; in the air the body tumbles head over heels, on the slide
+  you lie limp on your back feet first; eases back upright after.
+- Tests: maptest, selftest (+ carried mate lies flat along you, knocked = floppy and tumbling,
+  then upright) PASS.

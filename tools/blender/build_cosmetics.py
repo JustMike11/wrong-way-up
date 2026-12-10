@@ -33,88 +33,32 @@ def tint(name, rough=0.5):
     return kit.material("MAT-tint_" + name, TINT, roughness=rough)
 
 
-# --- Clothes that sit on the torso ---------------------------------------------
-
-def garment(keep, paint, mats, inflate=0.012):
-    """A layer over the torso: the torso blobs `inflate` bigger, fused, then only the faces
-    where keep(centre) is true, each painted mats[paint(centre)]."""
-    obj = kit.fuse(bc.torso_parts(mats[0], inflate), mats[0], voxel=0.009, smoothing=30, keep=0.35)
-    for mat in mats[1:]:
-        obj.data.materials.append(mat)
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    gone = [f for f in bm.faces if not keep(f.calc_center_median())]
-    bmesh.ops.delete(bm, geom=gone, context="FACES")
-    for f in bm.faces:
-        f.material_index = paint(f.calc_center_median())
-    bm.to_mesh(obj.data)
-    bm.free()
-    return obj
-
-
-def rash_vest():
-    """The default: rash vest (player colour) and navy shorts."""
-    garment(lambda c: 0.76 < c.z < 1.43, lambda c: 0 if c.z > 0.97 else 1,
-            [tint("vest", 0.55), m("shorts", bc.NAVY, 0.7)])
-    return kit.finish("rash_vest")
-
-
-def board_shorts():
-    """Baggy board shorts in your colour with white side stripes. Bare chest, proud belly."""
-    garment(lambda c: 0.75 < c.z < 1.0, lambda c: 1 if abs(c.x) > 0.165 else 0,
-            [tint("shorts", 0.7), m("white", (0.95, 0.95, 0.93), 0.6)], inflate=0.018)
-    for x in (-0.025, 0.025):   # drawstring
-        kit.tube([(x, 0.165, 0.985), (x * 1.6, 0.172, 0.93)], 0.006, m("white", (0.95, 0.95, 0.93)), sides=6)
-    return kit.finish("board_shorts")
-
-
-def budgie_smugglers():
-    """Tiny tight trunks. That's it."""
-    garment(lambda c: 0.8 < c.z < 0.95 - 0.04 * max(0.0, -c.y) / 0.1, lambda c: 0, [tint("shorts", 0.3)], inflate=0.006)
-    return kit.finish("budgie_smugglers")
-
+# --- Outfit extras -----------------------------------------------------------------
+# The clothes themselves are skinned layers of the body (build_climber.py outfits()), so they
+# bend with it. These are the rigid bits that stick out, riding on the torso.
 
 def bikini():
-    """Bikini in your colour, top and bottoms (on everybody, obviously)."""
-    t = tint("shorts", 0.4)
-
-    def keep(c):
-        if 0.81 < c.z < 0.94:
-            return True     # bottoms
-        if 1.17 < c.z < 1.32 and c.y > 0.0:
-            for x in (-0.085, 0.085):
-                if (c.x - x) ** 2 + ((c.z - 1.235) * 1.1) ** 2 < 0.072 ** 2:
-                    return True    # cups
-        return 1.2 < c.z < 1.24 and c.y <= 0.02   # band round the back
-    garment(keep, lambda c: 0, [t], inflate=0.008)
+    """Bikini straps and a little bow (the bikini itself is a body layer)."""
+    t = tint("swim", 0.3)
     for x in (-0.085, 0.085):
-        kit.tube([(x, 0.13, 1.3), (x * 1.3, 0.06, 1.42), (x * 1.4, -0.05, 1.38)], 0.008, t, sides=6)   # straps
-    kit.tube([(-0.02, 0.15, 1.235), (0.02, 0.15, 1.235)], 0.012, t, sides=6)
+        kit.tube([(x, 0.135, 1.3), (x * 1.3, 0.06, 1.425), (x * 1.4, -0.05, 1.39)], 0.008, t, sides=6)
+    for s in (-1, 1):
+        ellipsoid((0.018 * s, 0.158, 1.235), (0.016, 0.008, 0.012), t, segments=10, rows=5)
     return kit.finish("bikini")
 
 
-def stripy_swimsuit():
-    """An old-timey stripy one-piece, short legs, your colour and white. Very dignified."""
-    garment(lambda c: 0.77 < c.z < 1.4 and not (c.z > 1.3 and abs(c.x) < 0.09 and c.y > 0.05),
-            lambda c: int(c.z / 0.05) % 2, [tint("shorts", 0.6), m("white", (0.95, 0.95, 0.93), 0.6)])
-    return kit.finish("stripy_swimsuit")
-
-
 def banana_suit():
-    """Banana costume: yellow suit, the peel hanging off your shoulders in flaps. (The fruit on
-    your head is banana_top.)"""
+    """The peel, hanging off your shoulders in flaps (the suit is a body layer; the fruit on your
+    head is banana_top)."""
     yellow = m("banana", (1.0, 0.84, 0.12), 0.55)
     brown = m("banana_spot", (0.4, 0.25, 0.08), 0.7)
-    garment(lambda c: 0.74 < c.z < 1.42, lambda c: 1 if (int(c.x * 31 + 7) * 13 + int(c.z * 29) * 7) % 41 == 0 else 0,
-            [yellow, brown], inflate=0.03)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
-        d = Vector((math.cos(a), math.sin(a), 0))
-        pts = [Vector((0, 0, 1.48)) + d * 0.1, Vector((0, 0, 1.42)) + d * 0.24, Vector((0, 0, 1.2)) + d * 0.29,
-               Vector((0, 0, 1.02)) + d * 0.27]
-        flap = kit.tube([tuple(p) for p in pts], 0.06, yellow, sides=10)
-        flap.scale = (1.0, 1.0, 1.0)
-        ellipsoid(tuple(pts[-1] + Vector((0, 0, -0.02))), (0.055, 0.055, 0.05), brown, segments=10, rows=5)
+        d = Vector((math.cos(a), math.sin(a) * 0.8, 0))
+        pts = [Vector((0, 0, 1.48)) + d * 0.1, Vector((0, 0, 1.43)) + d * 0.25, Vector((0, 0, 1.24)) + d * 0.3,
+               Vector((0, 0, 1.08)) + d * 0.28]
+        kit.tube([tuple(p) for p in pts], 0.055, yellow, sides=10)
+        ellipsoid(tuple(pts[-1] + Vector((0, 0, -0.02))), (0.05, 0.05, 0.045), brown, segments=10, rows=5)
     return kit.finish("banana_suit")
 
 
@@ -133,16 +77,13 @@ def banana_top():
 
 
 def shark_suit():
-    """Shark costume: grey with a white belly, a dorsal fin and a tail. (The head is shark_hood.)"""
+    """The shark's dorsal fin and tail (the suit is a body layer; the head is shark_hood)."""
     grey = m("shark", (0.42, 0.5, 0.6), 0.5)
-    white = m("white", (0.95, 0.95, 0.93), 0.6)
-    garment(lambda c: 0.74 < c.z < 1.42, lambda c: 1 if c.y > 0.06 and abs(c.x) < 0.13 and c.z < 1.3 else 0,
-            [grey, white], inflate=0.025)
-    fin = ellipsoid((0, -0.2, 1.3), (0.025, 0.12, 0.14), grey, segments=16, rows=8)
+    fin = ellipsoid((0, -0.21, 1.3), (0.025, 0.12, 0.14), grey, segments=16, rows=8)
     fin.rotation_euler = (math.radians(-35), 0, 0)
-    tail = ellipsoid((0, -0.25, 0.86), (0.03, 0.14, 0.05), grey, segments=16, rows=8)
+    ellipsoid((0, -0.25, 0.88), (0.03, 0.14, 0.05), grey, segments=16, rows=8)
     for s in (-1, 1):
-        lobe = ellipsoid((0, -0.36, 0.86 + 0.08 * s), (0.025, 0.05, 0.11), grey, segments=12, rows=6)
+        lobe = ellipsoid((0, -0.36, 0.88 + 0.08 * s), (0.025, 0.05, 0.11), grey, segments=12, rows=6)
         lobe.rotation_euler = (math.radians(30 * s), 0, 0)
     return kit.finish("shark_suit")
 
@@ -167,12 +108,10 @@ def shark_hood():
 
 
 def flamingo_float():
-    """Board shorts, and an inflatable flamingo ring round your waist."""
+    """An inflatable flamingo ring round your waist (the board shorts are a body layer)."""
     pink = m("flamingo", (1.0, 0.45, 0.65), 0.35)
     black = m("eye_pupil", (0.03, 0.03, 0.04), 0.1)
     beak = m("beak_tip", (0.15, 0.12, 0.12), 0.5)
-    garment(lambda c: 0.75 < c.z < 1.0, lambda c: 1 if abs(c.x) > 0.165 else 0,
-            [tint("shorts", 0.7), m("white", (0.95, 0.95, 0.93), 0.6)], inflate=0.018)
     ring = kit.torus(0.3, 0.085, (0, 0, 0.98), pink, segments=40)
     ring.scale = (1.0, 0.95, 1.0)
     neck = [(0, 0.3, 0.98), (0, 0.38, 1.12), (0, 0.36, 1.3), (0, 0.42, 1.42), (0, 0.5, 1.42)]
@@ -383,12 +322,12 @@ def _band(name, r_in, fat, at, mat, extra=None):
 
 
 def armbands():
-    return _band("armbands", 0.072, 0.03, 0.14, m("armband", (1.0, 0.45, 0.05), 0.35))
+    return _band("armbands", 0.088, 0.03, 0.14, m("armband", (1.0, 0.45, 0.05), 0.35))
 
 
 def giant_armbands():
     """Comically huge. You can barely put your arms down."""
-    return _band("giant_armbands", 0.072, 0.1, 0.15, m("armband", (1.0, 0.45, 0.05), 0.35))
+    return _band("giant_armbands", 0.088, 0.1, 0.15, m("armband", (1.0, 0.45, 0.05), 0.35))
 
 
 def duck_armbands():
@@ -402,7 +341,7 @@ def duck_armbands():
         kit.tube([(top + 0.05, -at, 0.0), (top + 0.075, -at, 0.0)], 0.012, orange, sides=6)
         for z in (-0.016, 0.016):
             ellipsoid((top + 0.045, -at - 0.01, z), (0.005, 0.005, 0.005), black, segments=6, rows=3)
-    return _band("duck_armbands", 0.072, 0.034, 0.14, yellow, duck)
+    return _band("duck_armbands", 0.088, 0.034, 0.14, yellow, duck)
 
 
 # --- Finding and changing ---------------------------------------------------------
@@ -469,7 +408,7 @@ def dressed(look):
     objs = [bc.torso(), bc.head()]
     g = globals()
     for name in (outfit, HOODS.get(outfit, "-"), hat if outfit not in HOODS else "-", face):
-        if name != "-":
+        if name != "-" and name in g and callable(g[name]):
             made = g[name]()
             objs += made if isinstance(made, list) else [made]
     sleeves, legs = LIMBS.get(outfit, ("vest", "band"))
@@ -490,8 +429,7 @@ def dressed(look):
 
 
 BUILDERS = {n: globals()[n] for n in [
-    "rash_vest", "board_shorts", "budgie_smugglers", "bikini", "stripy_swimsuit", "banana_suit", "banana_top",
-    "shark_suit", "shark_hood", "flamingo_float",
+    "bikini", "banana_suit", "banana_top", "shark_suit", "shark_hood", "flamingo_float",
     "swim_cap", "bucket_hat", "propeller_beanie", "crown", "traffic_cone", "viking_helmet", "rubber_chicken",
     "goggles", "heart_shades", "googly_goggles", "disguise_glasses", "snorkel_mask",
     "armbands", "giant_armbands", "duck_armbands", "prize", "changing_hut",
