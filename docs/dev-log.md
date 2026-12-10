@@ -367,3 +367,13 @@
   paint() recolours MAT-skin / MAT-hair / MAT-brow and each item's part materials.
 - Tests: selftest + someone new gets their own look (kept), looks save and clean, braids hang
   under a swim cap, painted face on; maptest and net test PASS.
+
+## 2026-12-10 — 0.19 UI groundwork (designs out for review)
+- Fonts: Fredoka (display) and Nunito (text), SIL OFL, from Fontsource via npm, in
+  assets/fonts/ with their licences.
+- scripts/ui/ui_style.gd: palette (ink, sky, pool, sun, coral, cream), fonts, a Theme with
+  inflatable buttons (thick base that squashes when pressed), cream cards, fields, HUD glass
+  pills and key caps. Not used by any screen yet: the designs (main menu, lobby, HUD, pause,
+  brand sheet) are on a design canvas for the user to approve first.
+- Run.make_environment() is static now (the menu will show the real slide behind it).
+- `--uibgshots=DIR`: clean backgrounds (no HUD) for mockups.

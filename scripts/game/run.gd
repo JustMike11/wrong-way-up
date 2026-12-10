@@ -423,6 +423,11 @@ func _ev_hash(host_hash: int) -> void:
 # ---------------- World ----------------
 
 func _build_environment() -> void:
+	Run.make_environment(self, map)
+
+
+## Sky, haze, a sea of cloud below and the sun, for `map` (also the menu's backdrop).
+static func make_environment(parent: Node, map: MapDef) -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	var sky := Sky.new()
@@ -442,7 +447,7 @@ func _build_environment() -> void:
 	e.fog_density = 0.0025
 	e.fog_sky_affect = 0.0
 	env.environment = e
-	add_child(env)
+	parent.add_child(env)
 	# A sea of cloud below the slide: the whole thing stands in the sky.
 	var clouds := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -454,8 +459,8 @@ func _build_environment() -> void:
 	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	clouds.material_override = cmat
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(clouds)
+	parent.add_child(clouds)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 150, 0)
 	sun.shadow_enabled = true
-	add_child(sun)
+	parent.add_child(sun)
