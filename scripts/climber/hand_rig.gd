@@ -6,7 +6,7 @@ extends Node3D
 ## a grab ripples closed instead of snapping. Fingers along +Z, back of the hand +Y.
 
 const FINGERS := ["Index", "Middle", "Ring", "Little"]
-const JOINT_MAX := [80.0, 95.0, 70.0]     ## degrees at curl 1, knuckle to tip
+const JOINT_MAX := [70.0, 90.0, 60.0]     ## degrees at curl 1, knuckle to tip
 const THUMB_MAX := [30.0, 40.0, 45.0]
 const SPEED := {"Index": 20.0, "Middle": 17.0, "Ring": 14.0, "Little": 12.0, "Thumb": 16.0}
 

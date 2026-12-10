@@ -231,3 +231,8 @@
 - Poses: relaxed 0.35, ready to grab 0.08 (thumb out), hanging 0.78, holding a teammate 0.85,
   bracing 0.6, scrambling clutches as each hand drags back, flailing loose.
 - Bare hands by default again; gloves (glove_*) stay built for a cosmetic.
+- Closed hands were pointy (knuckles creased to spikes, skin tore between curled fingers and
+  the palm): weights now use a softer falloff, only the vertex's own finger (plus the palm, and
+  a second finger for skin that sits between two, like the thumb web) may move it, and are
+  smoothed over the surface 8 times; the rig mesh gets more smoothing (22) and 7k tris; knuckle
+  bends a little less (70 / 90 / 60°).

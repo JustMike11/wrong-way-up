@@ -81,7 +81,7 @@ def chain(root, way, curl_axis, lengths, radii, curls, mat, name=None):
     return pts
 
 
-def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=None):
+def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=None, smooth=12, tris=5000):
     """A hand (or, `fat` and a glove material, a gloved hand), fused into one surface."""
     mat = mat or skin()
     # Palm: a rounded slab from the wrist to over the knuckles, and the wrist.
@@ -112,7 +112,7 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=Non
         flip = Matrix.Scale(-1, 4, (1, 0, 0))
         for part in kit._parts:
             part.matrix_world = flip @ part.matrix_world
-    return fuse(kit.finish(name))
+    return fuse(kit.finish(name), smooth=smooth, tris=tris)
 
 
 RIG_POSE = ((6, 6, 4), (6, 8, 8), 1.1)   # nearly flat: the game curls it
@@ -126,7 +126,7 @@ def rigged_hand(name, left=False):
     remeshed surface). Returns [mesh, armature]."""
     import bpy
     JOINTS.clear()
-    mesh_obj = hand(name, *RIG_POSE, left=left)
+    mesh_obj = hand(name, *RIG_POSE, left=left, smooth=22, tris=7000)
     sx = -1.0 if left else 1.0
     joints = {k: [Vector((v.x * sx, v.y, v.z)) for v in pts] for k, pts in JOINTS.items()}
     # Armature.
@@ -151,7 +151,10 @@ def rigged_hand(name, left=False):
             parent = b
             bones[b.name] = (pts[i].copy(), pts[i + 1].copy())
     bpy.ops.object.mode_set(mode="OBJECT")
-    # Weights: each vertex to its nearest bones, sharply falling off with distance.
+    # Weights. Each vertex belongs to one finger (its nearest bone's) and only that finger's bones
+    # and the palm may move it: otherwise skin between fingers is torn between two of them.
+    # Start from a soft distance falloff, then smooth the weights over the surface so joints
+    # bend in a rounded curve instead of creasing to a point.
     mesh = mesh_obj.data
     groups = {n: mesh_obj.vertex_groups.new(name=n) for n in bones}
 
@@ -160,13 +163,48 @@ def rigged_hand(name, left=False):
         t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
         return (p - (a + ab * t)).length
 
+    def chain_of(n):
+        return "Hand" if n == "Hand" else n[:-1]
+
+    weights = []
+    allowed = []
     for v in mesh.vertices:
-        d = sorted(((seg_dist(v.co, a, b), n) for n, (a, b) in bones.items()))[:3]
-        ws = [(1.0 / max(dd, 0.002) ** 6, n) for dd, n in d]
-        total = sum(w for w, _ in ws)
-        for w, n in ws:
-            if w / total > 0.02:
-                groups[n].add([v.index], w / total, "REPLACE")
+        d = {n: seg_dist(v.co, a, b) for n, (a, b) in bones.items()}
+        order = sorted(d, key=d.get)
+        nearest = order[0]
+        f = chain_of(nearest)
+        chains = {f}
+        # Skin between two fingers (the web of the thumb, between knuckles) follows both.
+        second = next((n for n in order[1:] if chain_of(n) not in ("Hand", f)), None)
+        if second and d[second] < d[nearest] * 1.35:
+            chains.add(chain_of(second))
+        ok = {n for n in bones if n == "Hand" or chain_of(n) in chains}
+        allowed.append(ok)
+        w = {n: 1.0 / max(d[n], 0.003) ** 3 for n in ok}
+        total = sum(w.values())
+        weights.append({n: x / total for n, x in w.items()})
+    nbrs = [[] for _ in mesh.vertices]
+    for e in mesh.edges:
+        a, b = e.vertices
+        nbrs[a].append(b)
+        nbrs[b].append(a)
+    for _ in range(8):
+        new = []
+        for i, w in enumerate(weights):
+            acc = {n: x * 0.5 for n, x in w.items()}
+            if nbrs[i]:
+                share = 0.5 / len(nbrs[i])
+                for j in nbrs[i]:
+                    for n, x in weights[j].items():
+                        if n in allowed[i]:
+                            acc[n] = acc.get(n, 0.0) + x * share
+            total = sum(acc.values()) or 1.0
+            new.append({n: x / total for n, x in acc.items()})
+        weights = new
+    for i, w in enumerate(weights):
+        for n, x in w.items():
+            if x > 0.01:
+                groups[n].add([i], x, "REPLACE")
     mesh_obj.parent = arm
     mod = mesh_obj.modifiers.new("rig", "ARMATURE")
     mod.object = arm
