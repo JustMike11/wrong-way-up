@@ -325,3 +325,14 @@
   relaxed poses now turn the palms in to the legs; gripping poses keep backs of the hands out.
 - Elbow and knee knobs on the upper segments, so bent joints stay round (no action-figure gaps).
 - Thicker thighs and calves. `--lookshots` adds back and side views of the line-up.
+
+## 2026-12-10 — 0.16 One smooth skinned body; feet the right way round
+- Feet pointed backwards (the shin's foot ended up behind once the segments were turned).
+- build_climber.py body_rig: torso, arms (A-pose) and legs fused into one skin, feet built
+  pointing forward, + skinned sleeve and shorts-leg layers; armature Hips, Chest, UpperArm /
+  ForeArm, Thigh / Shin (.L/.R); distance weights kept to a bone's family, the middle of the
+  torso rigid, smoothed over the surface. ~17k tris for all three layers.
+- ClimberBody: two-joint reach per limb in skeleton space; each bone turned from its rest frame
+  (bend axis: elbows +X, knees -X) to the reached frame; hands (HandRig) sit at the wrists,
+  armbands ride the upper arms. Same poses as before. First-person arms are unchanged.
+- Tests: maptest, selftest, net test PASS. Line-up and action shots checked front and back.

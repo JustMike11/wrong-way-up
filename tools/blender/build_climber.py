@@ -449,6 +449,190 @@ def head():
     return kit.finish("head")
 
 
+# --- The skinned body: one smooth skin that bends at shoulders, elbows, hips and knees -------
+# Rest pose: arms out a little (A-pose), legs straight. Bones: Hips, Chest, UpperArm/ForeArm,
+# Thigh/Shin (.L/.R). The game bends them towards where hands and feet should be
+# (scripts/climber/climber_body.gd); hands are separate (HandRig), the head rides on Chest.
+ARM_OUT = 0.6     # A-pose: arm direction (ARM_OUT * side, 0, -1)
+
+
+def rig_joints():
+    """Joint positions in body space (Blender): shoulder, elbow, wrist; hip, knee, ankle."""
+    out = {}
+    for tag, side in (("L", -1), ("R", 1)):
+        s = Vector((SHOULDER[0] * side, 0.0, SHOULDER[2]))
+        d = Vector((ARM_OUT * side, 0.0, -1.0)).normalized()
+        out["UpperArm." + tag] = (s, s + d * 0.3)
+        out["ForeArm." + tag] = (s + d * 0.3, s + d * 0.58)
+        h = Vector((HIP[0] * side, 0.0, HIP[2]))
+        out["Thigh." + tag] = (h, h + Vector((0, 0, -0.42)))
+        out["Shin." + tag] = (h + Vector((0, 0, -0.42)), h + Vector((0, 0, -0.84)))
+    out["Hips"] = (Vector((0, 0, 0.8)), Vector((0, 0, 1.08)))
+    out["Chest"] = (Vector((0, 0, 1.08)), Vector((0, 0, 1.45)))
+    return out
+
+
+PARENT = {"Chest": "Hips", "UpperArm.L": "Chest", "UpperArm.R": "Chest", "ForeArm.L": "UpperArm.L",
+          "ForeArm.R": "UpperArm.R", "Thigh.L": "Hips", "Thigh.R": "Hips", "Shin.L": "Thigh.L", "Shin.R": "Thigh.R"}
+
+
+def _chain(a, b, radii, mat, inflate=0.0, step=0.035):
+    """Balls along a -> b, radius going through `radii` (evenly spaced), for fusing into a limb."""
+    n = max(2, int((b - a).length / step))
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        k = t * (len(radii) - 1)
+        j = min(int(k), len(radii) - 2)
+        r = radii[j] + (radii[j + 1] - radii[j]) * (k - j) + inflate
+        out.append(ellipsoid(tuple(a + (b - a) * t), (r, r, r), mat, segments=16, rows=8))
+    return out
+
+
+def _foot_parts(side, mat, inflate=0.0):
+    """A big cartoon foot pointing forward (Blender +Y = the way the body faces), toes at the front."""
+    ax = HIP[0] * side
+    parts = [ellipsoid((ax, 0.075, 0.05), (0.066 + inflate, 0.14 + inflate, 0.052 + inflate), mat, segments=18, rows=9),
+             ellipsoid((ax, 0.0, 0.075), (0.058, 0.06, 0.06), mat, segments=14, rows=7)]
+    for k, x in enumerate((-0.036, -0.012, 0.012, 0.036)):
+        parts.append(ellipsoid((ax + x * 1.15, 0.205 - abs(x) * 0.5, 0.035), (0.018, 0.02, 0.021), mat, segments=10, rows=5))
+    return parts
+
+
+ARM_RADII = [0.074, 0.068, 0.062, 0.058, 0.056, 0.048]        # shoulder -> wrist
+LEG_RADII = [0.125, 0.112, 0.095, 0.082, 0.084, 0.07, 0.052]   # hip -> ankle
+
+
+def _skin_weights(mesh_obj, joints):
+    """Weights from each vertex's distance to the bones, kept to its nearest bone, that bone's
+    parent and children, then smoothed over the surface so joints bend in a curve. The middle of
+    the torso stays on Hips / Chest."""
+    mesh = mesh_obj.data
+    groups = {n: mesh_obj.vertex_groups.new(name=n) for n in joints}
+    kids = {n: [c for c, p in PARENT.items() if p == n] for n in joints}
+
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+        return (p - (a + ab * t)).length
+
+    weights, allowed = [], []
+    for v in mesh.vertices:
+        p = v.co
+        d = {n: seg_dist(p, a, b) for n, (a, b) in joints.items()}
+        if abs(p.x) < 0.15 and p.z > 0.82:
+            near = "Chest" if p.z > 1.08 else "Hips"     # the torso doesn't bend
+        else:
+            near = min(d, key=d.get)
+        ok = {near} | set(kids[near])
+        if near in PARENT:
+            ok.add(PARENT[near])
+        w = {n: 1.0 / max(d[n], 0.004) ** 4 for n in ok}
+        total = sum(w.values())
+        weights.append({n: x / total for n, x in w.items()})
+        allowed.append(ok)
+    nbrs = [[] for _ in mesh.vertices]
+    for e in mesh.edges:
+        a, b = e.vertices
+        nbrs[a].append(b)
+        nbrs[b].append(a)
+    for _ in range(6):
+        new = []
+        for i, w in enumerate(weights):
+            acc = {n: x * 0.5 for n, x in w.items()}
+            if nbrs[i]:
+                share = 0.5 / len(nbrs[i])
+                for j in nbrs[i]:
+                    for n, x in weights[j].items():
+                        if n in allowed[i]:
+                            acc[n] = acc.get(n, 0.0) + x * share
+            total = sum(acc.values()) or 1.0
+            new.append({n: x / total for n, x in acc.items()})
+        weights = new
+    for i, w in enumerate(weights):
+        for n, x in w.items():
+            if x > 0.01:
+                groups[n].add([i], x, "REPLACE")
+
+
+def _trim(obj, keep):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median())], context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def body_rig():
+    """The skinned body: [body_skin, sleeves, shorts_legs, armature]. Sleeves (MAT-tint_vest) and
+    shorts legs (MAT-shorts) are layers the game shows or hides per outfit."""
+    import bpy
+    joints = rig_joints()
+    sk = skin()
+    # The skin: torso, arms to the wrists, legs, feet, all fused into one surface.
+    parts = torso_parts(sk)
+    for side in ("L", "R"):
+        a = joints["UpperArm." + side][0]
+        w = joints["ForeArm." + side][1]
+        parts += _chain(a, w, ARM_RADII, sk)
+        h = joints["Thigh." + side][0]
+        k = joints["Shin." + side][1]
+        parts += _chain(h, k, LEG_RADII, sk)
+        parts += _foot_parts(-1 if side == "L" else 1, sk)
+    kit.fuse(parts, sk, voxel=0.009, smoothing=24, keep=0.14)
+    body = kit.finish("body_skin")
+    # Sleeves: the arms a little fatter, shoulder to a cuff above the wrist.
+    vest = kit.material("MAT-tint_vest", TINT, roughness=0.6)
+    sparts = []
+    for side in ("L", "R"):
+        sparts += _chain(joints["UpperArm." + side][0], joints["ForeArm." + side][1], ARM_RADII, vest, inflate=0.012)
+    kit.fuse(sparts, vest, voxel=0.008, smoothing=12, keep=0.15)
+    sleeves = kit.finish("sleeves")
+
+    def on_arm(c):
+        for side in ("L", "R"):
+            a = joints["UpperArm." + side][0]
+            w = joints["ForeArm." + side][1]
+            t = (c - a).dot((w - a).normalized()) / (w - a).length
+            if -0.08 < t < 0.9:
+                return True
+        return False
+    _trim(sleeves, on_arm)
+    # Shorts legs: the top of each thigh a little fatter.
+    sh = kit.material("MAT-shorts", NAVY, roughness=0.7)
+    lparts = []
+    for side in ("L", "R"):
+        h = joints["Thigh." + side][0]
+        lparts += _chain(h, h + Vector((0, 0, -0.24)), LEG_RADII[:3], sh, inflate=0.016)
+    kit.fuse(lparts, sh, voxel=0.008, smoothing=12, keep=0.2)
+    shorts = kit.finish("shorts_legs")
+    _trim(shorts, lambda c: 0.62 < c.z < 0.86)
+    # Armature.
+    arm_data = bpy.data.armatures.new("body_rig")
+    arm = bpy.data.objects.new("body_rig", arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    made = {}
+    for n in ["Hips", "Chest", "UpperArm.L", "UpperArm.R", "ForeArm.L", "ForeArm.R", "Thigh.L", "Thigh.R",
+              "Shin.L", "Shin.R"]:
+        b = arm_data.edit_bones.new(n)
+        b.head, b.tail = joints[n]
+        b.align_roll(Vector((0, 1, 0)))
+        if n in PARENT:
+            b.parent = made[PARENT[n]]
+            b.use_connect = False
+        made[n] = b
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for obj in (body, sleeves, shorts):
+        _skin_weights(obj, joints)
+        obj.parent = arm
+        mod = obj.modifiers.new("rig", "ARMATURE")
+        mod.object = arm
+    return [body, sleeves, shorts, arm]
+
+
 def _pose_limb(obj, joint, direction):
     """Point a limb segment (built along Blender -Y) from `joint` along `direction`."""
     d = Vector(direction).normalized()
@@ -492,6 +676,7 @@ BUILDERS = {
     "shin": shin,
     "torso": torso,
     "head": head,
+    "body_rig": body_rig,
 }
 
 if __name__ == "__main__":

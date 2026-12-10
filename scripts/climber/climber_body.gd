@@ -1,8 +1,9 @@
 class_name ClimberBody
 extends Node3D
-## The body other people see: a chunky cartoon swimmer (torso, head with a face) in their look
-## (Cosmetics: swimwear or a costume, hat, face, armbands), with arms and legs bent by Limb,
-## posed from the climber's state flags. Feet at the origin, facing -Z. Player rotates this
+## The body other people see: a chunky cartoon swimmer in their look (Cosmetics: swimwear or a
+## costume, hat, face, armbands). One smooth skinned body (build_climber.py body_rig) whose
+## arms and legs bend at the shoulders, elbows, hips and knees to reach where the hands and feet
+## should be, posed from the climber's state flags. Feet at the origin, facing -Z. Player rotates this
 ## node to lie along the slope while hanging. Also used without a Player, as the changing-hut
 ## mannequin.
 
@@ -13,9 +14,11 @@ var p: Player
 var colour := Color.WHITE
 var look := Cosmetics.DEFAULT_LOOK.duplicate()
 var _torso: Node3D            ## torso, head and everything worn on them (moves as one)
-var _arms: Array[Limb] = []
-var _legs: Array[Limb] = []
+var _skel: Skeleton3D
+var _limbs: Array[Dictionary] = []   ## arms then legs: {upper, lower, parent, a, b, n0, y0, root}
+var _hand_at: Array[Node3D] = []     ## where each hand sits (body space)
 var _hands: Array[HandRig] = []
+var _bands: Array[Node3D] = []       ## armbands, riding the upper arms
 var _propeller: Node3D
 var _pupils: Array[Node3D] = []
 var _pupil_home: Array[Vector3] = []
@@ -49,22 +52,36 @@ func set_look(new_look: Dictionary) -> void:
 func _build() -> void:
 	for c in get_children():
 		c.free()
-	_arms.clear()
-	_legs.clear()
+	_limbs.clear()
+	_hand_at.clear()
 	_hands.clear()
+	_bands.clear()
 	_pupils.clear()
 	_pupil_home.clear()
 	_pupil_v.clear()
 	_propeller = null
+	_skel = null
 	_torso = Node3D.new()
 	add_child(_torso)
 	var o := Cosmetics.item(look.outfit)
-	var parts: Array[Node3D] = [Climber.model("torso"), Climber.model("head")]
-	if parts[0] == null:
-		parts = [_fallback()]
+	var rig := Climber.model("body_rig")
+	if rig == null:
+		_torso.add_child(_fallback())
+	else:
+		_torso.add_child(rig)
+		_skel = rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var sleeves: Variant = o.get("sleeves", "vest")
+		var sl := rig.find_child("sleeves", true, false) as Node3D
+		if sl:
+			sl.visible = not (sleeves is String and sleeves == "bare")
+		var legs := rig.find_child("shorts_legs", true, false) as Node3D
+		if legs:
+			legs.visible = o.get("legs", "band") == "band"
+	var head := Climber.model("head")
+	if head:
+		_torso.add_child(head)
 	for id in [look.outfit, o.get("hood", ""), look.hat if not o.has("hood") else "", look.face]:
-		parts.append(Cosmetics.model(id))
-	for part in parts:
+		var part := Cosmetics.model(id)
 		if part:
 			_torso.add_child(part)
 	_propeller = _torso.find_child("propeller", true, false) as Node3D
@@ -74,23 +91,77 @@ func _build() -> void:
 			_pupils.append(pupil)
 			_pupil_home.append(pupil.position)
 			_pupil_v.append(Vector3.ZERO)
-	var segs := Cosmetics.limb_models(look)
+	if _skel:
+		for kind in ["Arm", "Leg"]:
+			for tag in ["L", "R"]:
+				var up := _skel.find_bone(("UpperArm." if kind == "Arm" else "Thigh.") + tag)
+				var lo := _skel.find_bone(("ForeArm." if kind == "Arm" else "Shin.") + tag)
+				var ru := _skel.get_bone_global_rest(up)
+				var rl := _skel.get_bone_global_rest(lo)
+				_limbs.append({"upper": up, "lower": lo, "parent": _skel.get_bone_parent(up),
+					"a": ru.origin.distance_to(rl.origin), "b": 0.28 if kind == "Arm" else 0.42,
+					"y0": (rl.origin - ru.origin).normalized(), "root": ru.origin,
+					# The way the joint bends at rest: elbows forwards (+X axis), knees backwards (-X).
+					"n0": Vector3.RIGHT if kind == "Arm" else Vector3.LEFT})
 	for side: float in [-1.0, 1.0]:
-		var arm := Limb.make(segs[0], segs[1], 0.3, 0.28, 0.3, 0.27)
-		arm.position = Vector3(SHOULDER.x * side, SHOULDER.y, SHOULDER.z)
-		add_child(arm)
-		_arms.append(arm)
+		var at := Node3D.new()
+		add_child(at)
+		_hand_at.append(at)
+		var h := HandRig.make(side > 0)
+		at.add_child(h)
+		_hands.append(h)
 		var band := Cosmetics.model(look.arms)
 		if band:
-			arm.upper.add_child(band)
-		var h := HandRig.make(side > 0)
-		arm.end.add_child(h)
-		_hands.append(h)
-		var leg := Limb.make(segs[2], "shin", 0.42, 0.42, 0.42, 0.42)
-		leg.position = Vector3(HIP.x * side, HIP.y, HIP.z)
-		add_child(leg)
-		_legs.append(leg)
+			var holder := Node3D.new()
+			add_child(holder)
+			holder.add_child(band)
+			_bands.append(holder)
 	Cosmetics.paint(self, colour, look)
+
+
+## Two-joint reach from `r` towards `t`, bending towards `pole` (a direction): [joint, tip, bend axis].
+static func _reach(r: Vector3, t: Vector3, a: float, b: float, pole: Vector3) -> Array:
+	var to := t - r
+	var d := clampf(to.length(), 0.05, a + b - 0.002)
+	var dir := to.normalized() if to.length() > 0.001 else Vector3.DOWN
+	var cos_a := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+	var sin_a := sqrt(1.0 - cos_a * cos_a)
+	var side := pole - dir * pole.dot(dir)
+	if side.length() < 0.001:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized()
+	return [r + (dir * cos_a + side * sin_a) * a, r + dir * d, side.cross(dir).normalized()]
+
+
+## A frame from a bend axis and a bone direction.
+static func _frame(n: Vector3, y: Vector3) -> Basis:
+	var x := (n - y * n.dot(y)).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+## Bend limb `i` (0, 1 arms L R; 2, 3 legs L R) to reach `target` (body space), joint towards
+## `pole` (body space direction). Returns [tip, lower direction] in body space.
+func _pose_limb(i: int, target: Vector3, pole: Vector3) -> Array:
+	var L: Dictionary = _limbs[i]
+	var to_skel := _skel.global_transform.affine_inverse() * global_transform
+	var r: Vector3 = L.root
+	var res := _reach(r, to_skel * target, L.a, L.b, (to_skel.basis * pole))
+	var j: Vector3 = res[0]
+	var tip: Vector3 = res[1]
+	var n: Vector3 = res[2]
+	var rest0 := _frame(L.n0, L.y0)
+	var par := _skel.get_bone_global_rest(L.parent).basis
+	var up_rest := _skel.get_bone_global_rest(L.upper).basis
+	var lo_rest := _skel.get_bone_global_rest(L.lower).basis
+	var up_g := (_frame(n, (j - r).normalized()) * rest0.inverse()) * up_rest
+	var lo_g := (_frame(n, (tip - j).normalized()) * rest0.inverse()) * lo_rest
+	_skel.set_bone_pose_rotation(L.upper, (par.inverse() * up_g).orthonormalized().get_rotation_quaternion())
+	_skel.set_bone_pose_rotation(L.lower, (up_g.inverse() * lo_g).orthonormalized().get_rotation_quaternion())
+	var from_skel := to_skel.affine_inverse()
+	if i < 2 and i < _bands.size():
+		# Armbands ride the upper arm: along it from the shoulder (limb space, +Z along the arm).
+		_bands[i].transform = Transform3D(Limb._along(from_skel.basis * (j - r), from_skel.basis * n), from_skel * r)
+	return [from_skel * tip, (from_skel.basis * (tip - j)).normalized()]
 
 
 ## Silly bits move: the propeller spins (faster the faster you go), googly pupils rattle.
@@ -166,15 +237,15 @@ func pose(f: int, delta: float) -> void:
 			feet.append(Vector3(side * 0.11, 0.03 + maxf(0.0, swing) * 0.12 * amt, -0.32 * amt * swing))
 	_torso.position.y = -drop
 	_animate(delta)
+	if _skel == null:
+		return
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		_arms[i].position = Vector3(SHOULDER.x * side, SHOULDER.y - drop, SHOULDER.z)
-		_legs[i].position = Vector3(HIP.x * side, HIP.y - drop, HIP.z)
-		var hand_fwd := (hands[i] - _arms[i].position).normalized()
+		var arm := _pose_limb(i, hands[i], Vector3(side * 0.6, -0.5, 0.6))
 		var back := Vector3(side, 0.0, 0.25) if palms_in else Vector3(0, 0, 1)
-		_arms[i].solve(hands[i], Vector3(side * 0.6, -0.5, 0.6), Limb._along(hand_fwd, back))
-		_legs[i].solve(feet[i], Vector3(side * 0.1, 0.0, -1.0), Basis.IDENTITY)
+		_hand_at[i].transform = Transform3D(Limb._along(arm[1], back), arm[0])
 		_hands[i].pose(0.8 if grip else 0.3)
+		_pose_limb(2 + i, feet[i], Vector3(side * 0.1, 0.0, -1.0))
 
 
 func _holding_ball() -> bool:

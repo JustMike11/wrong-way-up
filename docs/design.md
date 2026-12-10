@@ -47,8 +47,9 @@ different giant slide.
   (rigged like Ferrymen's: fingers curl smoothly, a grab ripples shut) reach for holds, grip
   ridges and ledges, paw at the slide, flail when you slip. Hanging, your view drops below
   your hands.
-- Teammates are cartoon swimmers (rash vest and swim cap in their colour, goggles) whose limbs
-  follow what they're doing. Later: a floppier active ragdoll for wipeouts.
+- Teammates are chunky cartoon swimmers in whatever silly look they've put on (see Cosmetics),
+  smooth skinned bodies whose arms and legs follow what they're doing. Later: a floppier
+  active ragdoll for wipeouts.
 
 ## Falling, lives & modes
 **Normal (default): no lives.**
@@ -172,9 +173,12 @@ Ported from Exhibit A (which came from Ferrymen):
 ## Cosmetics ✅ (R.V. There Yet? style, built to be a laugh)
 Find looks in presents on the climb; you're wearing it the moment you grab it (the team gets a
 toast). Swap at the changing hut by the start pool.
-- **Body**: a chunky cartoon swimmer, a fused torso with a bit of a belly, a big head with a
-  face (eyes, brows, grin), thick limbs, big feet. Split into torso / head / limbs so
-  outfits swap. `tools/blender/build_climber.py`, whole-figure previews with
+- **Body**: a chunky cartoon swimmer, one smooth skinned body (torso with a bit of a belly,
+  arms, legs, big forward-pointing feet) on a skeleton (Hips, Chest, UpperArm / ForeArm,
+  Thigh / Shin) that bends at the shoulders, elbows, hips and knees to reach where the pose
+  puts the hands and feet, so it moves like skin, not an action figure. Skinned sleeve and
+  shorts-leg layers shown per outfit; a separate big head with a face (eyes, brows, grin);
+  rigged hands. `tools/blender/build_climber.py`, whole-figure previews with
   `tools/blender/preview_climber.py -- DIR outfit,hat,face,arms`.
 - **Outfits**: rash vest (start), board shorts (start), budgie smugglers, bikini, old-timey
   stripy swimsuit, banana suit (peel flaps, your face in the banana), shark suit (you look
