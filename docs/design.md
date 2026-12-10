@@ -52,8 +52,9 @@ different giant slide.
 **Normal (default): no lives.**
 - A fall never takes you below the last camp. Camps are long flat landings that stop a
   slide, and anyone who falls off the course respawns at the team's last camp.
-- **Falling off the edge** (planned): open edges where you can be knocked or slide off the
-  slide into the sky, then reset to the last checkpoint.
+- ✅ **Falling off the edge**: open ramps (no side walls, red edge stripes) where you can be
+  knocked or slide off into the sky. A 2 s free fall 12 m below your last footing = "Wipeout!",
+  back to the team checkpoint.
 - **Rescue**: teammates above can wait on a ledge, throw a rope, or haul you up.
 - **Exhausted**: grip at zero while holding on = you go limp for a few seconds.
   A teammate can grab you or drag you to a ledge; otherwise you slide. No death.
@@ -217,6 +218,7 @@ armbands; cosmetics later. Each map has its own palette.
 - `scripts/main.gd` boots: menu / lobby, starts runs, test modes
 - `scripts/net/net.gd` (autoload `Net`) sessions, lobby, Steam; `snapshot_buffer.gd` playback
 - `scripts/game/run.gd` one climb: world, climbers, team progress, desync check
+- `scripts/game/props.gd` beach balls: host physics, hold / throw requests, bonks
 - `scripts/ui/menu.gd` main menu and lobby
 - `scripts/tests/` `selftest.gd` (maptest + selftest), `net_test.gd`
 - `tools/blender/` model kit (`kit.py`, `textures.py`), `build_park.py` props → `assets/models/park/`
