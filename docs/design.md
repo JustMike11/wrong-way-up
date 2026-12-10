@@ -73,7 +73,8 @@ to the bottom. Rarer items. Whole team at the bottom = run over. Separate leader
 | **Catch** | Hold grab as someone slides past: you hold them (they don't need grip). Can drag you down too |
 | **Carry / drag** | Move an exhausted teammate to a ledge to recover |
 | **Rope throw** | With a rope item, anchor at the top and let others climb it |
-| **Throw** (planned) | Grab a teammate on flat ground and throw them, or throw beach balls and props at friends. Just for fun (and sometimes up a step) |
+| **Carry & throw** ✅ | On flat ground, E lifts a standing teammate over your head (you walk at 70%, can't grab); left-click / R throws them forwards and up where you look, E puts them down, Space (theirs) wriggles free. Their own machine moves them (`_picked_up` / `_thrown`), so it works online |
+| **Beach balls** ✅ | Three in the start pool and at each camp. E picks one up, left-click / R throws it. Host-simulated physics (`Props`), clients glide to 10 Hz snapshots; who holds what is a host decision (`request_hold` → `_ev_hold`), in `state_text`. A fast thrown ball bonks whoever it hits |
 
 Most sections are designed to need at least 2 players.
 

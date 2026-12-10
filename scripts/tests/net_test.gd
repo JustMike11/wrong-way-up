@@ -117,6 +117,21 @@ func _run_host() -> void:
 	me.reset_intent()
 	await _wait(1.0)
 
+	# 3) Beach ball: the client picks one up (host decides) and throws it at the host: bonk.
+	var props := r.props
+	_cmd.rpc_id(_client_id, "ball_pick")
+	check(await _wait_for(func(): return props.holder_of(0) == _client_id, 6.0), "client picks up a beach ball (host agrees)")
+	me.reset_intent()
+	me.teleport(theirs_c.global_position + Vector3(0, 0, 4.5))
+	await _wait(0.6)
+	var k0 := me.knocks
+	_cmd.rpc_id(_client_id, "ball_throw")
+	check(await _wait_for(func(): return props.holder_of(0) == 0 and me.knocks > k0, 4.0),
+		"client throws the ball and bonks the host (%d bonks)" % props.bonks)
+	await _wait(Run.HASH_EVERY * 2 + 0.5)
+	await _ask_report()
+	check(String(_report.get("state", "")) == r.state_text(), "host and client agree on who holds the balls")
+
 	# Forced desync: change state on the host only. The checker must catch it.
 	r.progress[1] = 3
 	await _wait(Run.HASH_EVERY * 3 + 0.5)
@@ -240,6 +255,22 @@ func _cmd(kind: String) -> void:
 			p.grab_held = true
 		"release":
 			p.reset_intent()
+		"ball_pick":
+			var bp := r.props.balls[0].global_position
+			p.teleport(Vector3(bp.x, bp.y - Props.RADIUS + 0.05, bp.z - 0.9))
+			p.yaw = PI
+			for i in 3:
+				await get_tree().create_timer(0.4).timeout
+				if p.held_ball >= 0:
+					break
+				p.grab_pressed = true
+		"ball_throw":
+			var host_c: Player = r.climbers[1]
+			var to := host_c.global_position - p.global_position
+			p.yaw = atan2(-to.x, -to.z)
+			p.pitch = 0.0
+			await get_tree().physics_frame
+			p.throw_requested = true
 
 
 @rpc("authority", "reliable")

@@ -68,12 +68,18 @@ const CATCH_PLAYER_RANGE := 2.0
 const CATCH_PLAYER_COOLDOWN := 0.6
 const BOUNCE_VELOCITY := 6.0         ## landing on something bouncy (big balls) throws you back up
 const KNOCK_COOLDOWN := 0.5          ## a hazard can't hit you again straight away
+# --- Messing about
+const CARRY_RANGE := 1.7             ## pick up a teammate (or a beach ball) this close, on flat ground
+const CARRY_SPEED := 0.7             ## walking with someone over your head
+const THROW_SPEED := 9.0             ## throwing a teammate: forwards...
+const THROW_LIFT := 5.0              ## ...and up
+const BALL_THROW := 14.0             ## throwing a beach ball
 
 const MOUSE_SENS := 0.0025
 const EYE_HEIGHT := 1.6
 const HANG_EYE_HEIGHT := 1.0         ## hanging on a teammate: eyes lower
 const SEND_INTERVAL := 0.05          ## 20 state packets a second
-enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32 }
+enum Flag { SLIDING = 1, HANGING = 2, DIVING = 4, EXHAUSTED = 8, SCRAMBLING = 16, BRACING = 32, CARRYING = 64, CARRIED = 128 }
 const GROUP := "climbers"
 
 var gravity := 9.8
@@ -129,6 +135,11 @@ var _slip_timer := 0.0               ## how long you've not been pushing uphill
 var air_time := 0.0                  ## how long you've been falling free (not on anything)
 var last_ground_y := 0.0             ## where you last stood (or hung)
 var _climbed: GrabLine = null        ## the line you just pulled up over: not grabbable for a moment
+var carrying: Player = null          ## the teammate over your head
+var carried_by: Player = null        ## the teammate carrying you
+var held_ball := -1                  ## the beach ball in your hands (Props sets this)
+var throw_requested := false
+var _carry_check := 0.0              ## how long since we picked them up (they must say yes)
 var _climbed_timer := 0.0
 var knocks := 0                      ## times a hazard has hit this climber (tests, stats)
 var bounces := 0
@@ -215,6 +226,8 @@ func flags() -> int:
 	if bracing: f |= Flag.BRACING
 	if diving: f |= Flag.DIVING
 	if exhausted: f |= Flag.EXHAUSTED
+	if carrying: f |= Flag.CARRYING
+	if carried_by: f |= Flag.CARRIED
 	if scramble_held and slope_deg > STEEP_DEG and input_dir.y > 0.1: f |= Flag.SCRAMBLING
 	return f
 
@@ -260,6 +273,8 @@ func teleport(pos: Vector3) -> void:
 	air_time = 0.0
 	last_ground_y = pos.y
 	_knock_timer = 0.0
+	carrying = null
+	carried_by = null
 
 
 func reset_intent() -> void:
@@ -271,6 +286,7 @@ func reset_intent() -> void:
 	dive_requested = false
 	brace_held = false
 	grab_pressed = false
+	throw_requested = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -294,6 +310,7 @@ func _read_input() -> void:
 	brace_held = Input.is_action_pressed("brace")
 	scramble_held = Input.is_action_pressed("scramble")
 	slide_held = Input.is_action_pressed("slide")
+	throw_requested = throw_requested or Input.is_action_just_pressed("throw")
 
 
 func _physics_process(delta: float) -> void:
@@ -323,6 +340,12 @@ func _physics_process(delta: float) -> void:
 		var flat := is_on_floor() and slope_deg <= STEEP_DEG and not is_hanging()
 		grip = maxf(0.0, grip - LOAD_DRAIN * load * (0.4 if flat else 1.0) * delta)
 
+	if carried_by:
+		_be_carried()
+		_send_state(delta)
+		_pose_body()
+		return
+
 	if is_hanging():
 		bracing = false
 		_hang(delta)
@@ -348,8 +371,8 @@ func _physics_process(delta: float) -> void:
 	var wish := flat_basis * Vector3(input_dir.x, 0, -input_dir.y)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	wish *= WALK_SPEED
-	bracing = brace_held and on_floor and not sliding
+	wish *= WALK_SPEED * (CARRY_SPEED if carrying else 1.0)
+	bracing = brace_held and on_floor and not sliding and not carrying
 	if bracing:
 		wish = Vector3.ZERO
 		if slope_deg > STEEP_DEG:
@@ -387,11 +410,19 @@ func _physics_process(delta: float) -> void:
 
 	if exhausted and grip >= GRIP_RECOVER:
 		exhausted = false
-	if grab_pressed and on_floor and slope_deg <= STEEP_DEG and not sliding:
-		_try_haul()
+	_carry_update(delta)
+	if grab_pressed and (carrying or held_ball >= 0):
+		_drop()
+	elif grab_pressed and (on_floor or air_time < 0.15) and slope_deg <= STEEP_DEG and not sliding:
+		# (air_time: standing still, the floor contact can flicker for a frame)
+		if not _try_pick_up():
+			_try_haul()
+	if throw_requested:
+		_throw()
+	throw_requested = false
 	_try_catch_teammate()
 	grab_pressed = false
-	grab_target = null if exhausted else _find_grab()
+	grab_target = null if exhausted or carrying or held_ball >= 0 else _find_grab()
 	if grab_held and grab_target and grip > 0.0 and _regrab_timer <= 0.0 and not bracing:
 		_catch(grab_target)
 	_send_state(delta)
@@ -755,6 +786,119 @@ func _caught_by(peer: int) -> void:
 	velocity = Vector3.ZERO
 
 
+# --- Messing about: carrying and throwing ---------------------------------
+
+## E on flat ground: pick up the nearest beach ball or standing teammate in front of you.
+func _try_pick_up() -> bool:
+	var fwd := -global_basis.z
+	var best: Player = null
+	var best_d := CARRY_RANGE
+	for c in _teammates():
+		var f := c.flags()
+		if f & (Flag.HANGING | Flag.SLIDING | Flag.CARRIED | Flag.CARRYING | Flag.DIVING):
+			continue
+		var to := c.latest_position() - global_position
+		if absf(to.y) > 0.8 or to.dot(fwd) < 0.0:
+			continue
+		if to.length() < best_d:
+			best = c
+			best_d = to.length()
+	var props := _props()
+	var ball := props.nearest_free(global_position, CARRY_RANGE) if props else -1
+	if ball >= 0 and (best == null or props.distance(ball, global_position) < best_d):
+		props.request_hold(ball, self)
+		return true
+	if best:
+		carrying = best
+		_carry_check = 0.0
+		_tell(best, &"_picked_up", owner_peer)
+		return true
+	return false
+
+
+## Carrying: drop them if we start sliding or hanging, or if they never came up (they said no).
+func _carry_update(delta: float) -> void:
+	if carrying == null:
+		return
+	_carry_check += delta
+	var up_there := is_instance_valid(carrying) and bool(carrying.flags() & Flag.CARRIED)
+	if up_there:
+		_carry_check = 1.0    # they said yes: from now on, drop them the moment they're down
+	if not is_instance_valid(carrying) or sliding or is_hanging() or (_carry_check > 0.6 and not up_there):
+		carrying = null
+
+
+## Throw what you've got: a teammate (forwards and up, wherever you're looking) or a ball.
+func _throw() -> void:
+	var look := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
+	if carrying:
+		var c := carrying
+		carrying = null
+		_tell(c, &"_thrown", Vector3(look.x, 0, look.z).normalized() * THROW_SPEED + Vector3.UP * THROW_LIFT)
+	elif held_ball >= 0 and _props():
+		_props().throw_ball(held_ball, self, global_position + Vector3.UP * 1.3 + look * 0.6, look * BALL_THROW + Vector3.UP * 2.0)
+
+
+## E again: put them down gently.
+func _drop() -> void:
+	var fwd := -global_basis.z
+	if carrying:
+		var c := carrying
+		carrying = null
+		_tell(c, &"_thrown", fwd * 1.5 + Vector3.UP * 1.0)
+	elif held_ball >= 0 and _props():
+		_props().throw_ball(held_ball, self, global_position + Vector3.UP * 1.1 + fwd * 0.6, fwd * 1.0)
+
+
+func _props() -> Props:
+	var run := get_parent()
+	return run.get_node_or_null("Props") as Props if run else null
+
+
+## Being carried: ride above their head. Jump to wriggle free.
+func _be_carried() -> void:
+	var c := carried_by
+	if not is_instance_valid(c) or not (c.flags() & Flag.CARRYING):
+		carried_by = null
+		return
+	if jump_requested:
+		jump_requested = false
+		carried_by = null
+		velocity = Vector3.UP * 4.0 - c.global_basis.z * 1.0
+		_air_time = 0.2
+		return
+	global_position = c.global_position + Vector3.UP * 2.0   # above their eyes, so they can still see
+	velocity = Vector3.ZERO
+	sliding = false
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _picked_up(peer: int) -> void:
+	var carrier := Player.find(get_tree(), peer)
+	if not is_local or carrier == null or is_hanging() or carried_by or carrying or sliding:
+		return
+	carried_by = carrier
+	held_ball = -1 if held_ball < 0 else held_ball
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _thrown(v: Vector3) -> void:
+	if not is_local or carried_by == null:
+		return
+	carried_by = null
+	velocity = v
+	_air_time = 0.3
+	sliding = v.length() > 3.0
+
+
+## Hit by a thrown beach ball (the host saw it): a bonk.
+@rpc("any_peer", "call_remote", "reliable")
+func _bonked(v: Vector3) -> void:
+	if is_local:
+		_knock_timer = 0.0
+		knock(v)
+
+
 func _floor_surface() -> String:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
@@ -838,6 +982,12 @@ func _pose_body() -> void:
 			back = -back
 			x = -x
 		_body.global_basis = Basis(x, up_slope, back)
+		_body.position = Vector3.ZERO
+	elif f & Flag.CARRIED:
+		# Held up overhead like a plank, superman-style: tipped forward, centred over the carrier.
+		_body.basis = Basis(Vector3.RIGHT, -PI / 2)
+		_body.position = Vector3(0, -0.15, 0.9)
 	else:
 		_body.basis = Basis.IDENTITY
+		_body.position = Vector3.ZERO
 	_body.pose(f, get_physics_process_delta_time())

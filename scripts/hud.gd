@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Debug-style HUD: map, zone, height, grip, state, grab prompt, the team,
 ## announcements, and a pause panel (Esc).
 
-const CONTROLS := "Click to look · WASD move · Shift scramble · Space jump / pull up\nHold E / right mouse grab (ridges, lips, teammates) · Q brace · F dive · C slide down · Esc menu"
+const CONTROLS := "Click to look · WASD move · Shift scramble · Space jump / pull up\nHold E / right mouse grab (ridges, lips, teammates) · Q brace · F dive · C slide down\nOn flat ground: E lifts a mate or a beach ball · left-click / R throws it · Esc menu"
 
 var run: Run
 var _label: Label

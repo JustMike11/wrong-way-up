@@ -49,6 +49,9 @@ var _clock_timer := 1.0
 var _pending: Array = []
 
 
+var props: Props
+
+
 func setup(cfg: Dictionary) -> void:
 	config = cfg
 	map = Maps.by_id(String(cfg.get("map", Maps.DEFAULT)))
@@ -80,6 +83,13 @@ func setup(cfg: Dictionary) -> void:
 		c.teleport(spawn_point(peer))
 		if c.is_local:
 			local = c
+	props = Props.new()
+	props.name = "Props"
+	add_child(props)
+	var spots: Array[Vector3] = [slide.spawn + Vector3(0, 0, 3.0)]
+	for camp in slide.camps:
+		spots.append(camp.respawn + (camp.heading as Vector3) * 2.0)
+	props.setup(self, spots)
 	if local:
 		var hud := Hud.new()
 		hud.run = self
@@ -250,7 +260,8 @@ func _name_of(peer: int) -> String:
 ## (they're owned by each player and always a little behind on other machines).
 func state_text() -> String:
 	var parts: Array[String] = ["map=%s" % map.id, "seed=%d" % seed_value, "segs=%d" % slide.segments.size(),
-		"team=%d" % team_camp, "done=%d" % int(done), "haz=%s" % slide.hazards.signature()]
+		"team=%d" % team_camp, "done=%d" % int(done), "haz=%s" % slide.hazards.signature(),
+		"balls=%s" % props.signature()]
 	var ids := climbers.keys()
 	ids.sort()
 	for p in ids:

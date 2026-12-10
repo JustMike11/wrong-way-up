@@ -56,9 +56,21 @@ func pose(f: int, delta: float) -> void:
 	var hands: Array[Vector3] = []
 	var feet: Array[Vector3] = []
 	var grip := false
+	var ball := _holding_ball()
 	for side: float in [-1.0, 1.0]:
 		var swing := sin(_phase + (0.0 if side < 0 else PI))
-		if f & Player.Flag.HANGING:
+		if f & Player.Flag.CARRYING:
+			hands.append(Vector3(side * 0.2, 2.1, -0.05))       # arms up, holding a mate overhead
+			feet.append(Vector3(side * 0.16, 0.03 + maxf(0.0, swing) * 0.08, -0.2 * swing))
+			grip = true
+		elif f & Player.Flag.CARRIED:
+			hands.append(Vector3(side * 0.3, 1.95 + 0.1 * sin(_t * 9.0 + side), -0.2))   # flying!
+			feet.append(Vector3(side * 0.14, 0.0, 0.15))
+		elif ball:
+			hands.append(Vector3(side * (Props.RADIUS + 0.02), Props.HOLD_UP, -Props.HOLD_FWD + 0.05))   # round the ball
+			feet.append(Vector3(side * 0.11, 0.03 + maxf(0.0, swing) * 0.1, -0.25 * swing * clampf(_speed / 4.0, 0.0, 1.0)))
+			grip = true
+		elif f & Player.Flag.HANGING:
 			hands.append(Vector3(side * 0.2, 2.02, -0.22))
 			feet.append(Vector3(side * 0.13, 0.04 + 0.05 * sin(_t * 3.0 + side), 0.08))
 			grip = true
@@ -88,6 +100,11 @@ func pose(f: int, delta: float) -> void:
 		_arms[i].solve(hands[i], Vector3(side * 0.6, -0.5, 0.6), Limb._along(hand_fwd, Vector3(0, 0, 1)))
 		_legs[i].solve(feet[i], Vector3(side * 0.1, 0.0, -1.0), Basis.IDENTITY)
 		_hands[i].pose(0.8 if grip else 0.3)
+
+
+func _holding_ball() -> bool:
+	var props := p.get_parent().get_node_or_null("Props") as Props if p.get_parent() else null
+	return props != null and props.held.values().has(p.owner_peer)
 
 
 ## Before the Blender models are built: a capsule torso and a head.

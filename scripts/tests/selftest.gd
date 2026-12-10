@@ -382,6 +382,65 @@ func _coop_tests(results: Dictionary, seg: Dictionary) -> void:
 	a.reset_intent()
 	b.reset_intent()
 
+	await _messing_about_tests(results, a, b)
+
+
+## Pick up a teammate, throw them, wriggle free; pick up a beach ball and bonk a teammate with it.
+func _messing_about_tests(results: Dictionary, a: Player, b: Player) -> void:
+	var base := slide.spawn
+	_reset(a, base)
+	a.yaw = PI   # face +Z
+	await _frames(20)
+	var fwd := -a.global_basis.z
+	_reset(b, a.global_position + fwd * 1.0)
+	await _frames(20)
+	a.grab_pressed = true
+	await _frames(6)
+	results["mess about: lift a teammate over your head"] = a.carrying == b and b.carried_by == a \
+		and b.global_position.y > a.global_position.y + 1.3
+	var start := b.global_position
+	a.throw_requested = true
+	await _frames(2)
+	var flying := b.carried_by == null and Vector2(b.velocity.x, b.velocity.z).length() > 5.0
+	await _frames(30)
+	results["mess about: throw a teammate"] = flying and b.global_position.distance_to(start) > 2.5
+
+	_reset(a, base)
+	a.yaw = PI
+	await _frames(30)
+	_reset(b, a.global_position - a.global_basis.z * 1.0)
+	await _frames(20)
+	a.grab_pressed = true
+	await _frames(6)
+	var lifted := b.carried_by == a
+	b.jump_requested = true
+	await _frames(20)
+	results["mess about: wriggle free by jumping"] = lifted and b.carried_by == null and a.carrying == null
+
+	# Beach ball: walk up to one, pick it up, throw it at Sam.
+	var props := run.props
+	var ball := props.balls[0]
+	await _frames(60)   # let it settle
+	var bp := ball.global_position
+	_reset(a, Vector3(bp.x, bp.y - Props.RADIUS + 0.05, bp.z - 0.9))
+	a.yaw = PI
+	await _frames(30)
+	a.grab_pressed = true
+	await _frames(6)
+	var holding := a.held_ball == 0 and props.holder_of(0) == a.owner_peer
+	_reset(b, a.global_position + Vector3(0, 0, 4.5))
+	a.yaw = PI
+	a.pitch = 0.0
+	await _frames(5)
+	var k0 := b.knocks
+	var bonks0 := props.bonks
+	a.throw_requested = true
+	await _frames(60)
+	results["mess about: pick up a beach ball"] = holding
+	results["mess about: throw a ball and bonk a teammate"] = a.held_ball == -1 and props.bonks > bonks0 and b.knocks > k0
+	a.reset_intent()
+	b.reset_intent()
+
 
 ## Big red balls and the sweeper, on the real course (skipped if this seed has none).
 func _wipeout_tests(results: Dictionary) -> void:

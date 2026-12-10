@@ -56,6 +56,10 @@ func _ready() -> void:
 			var hs := HazardShots.new()
 			hs.out_dir = String(args["hazardshots"]) if args["hazardshots"] is String else "/tmp/hazards"
 			add_child(hs)
+		if args.has("messshots"):
+			var ms := MessShots.new()
+			ms.out_dir = String(args["messshots"]) if args["messshots"] is String else "/tmp/mess"
+			add_child(ms)
 		if args.has("armshots"):
 			var a := ArmShots.new()
 			a.out_dir = String(args["armshots"]) if args["armshots"] is String else "/tmp/arms"
@@ -99,7 +103,7 @@ func _clear() -> void:
 ## screenshot tour keep the fixed size.
 func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless" or args.has("shots") or args.has("selftest") or args.has("maptest") \
-			or args.has("armshots") or args.has("hazardshots"):
+			or args.has("armshots") or args.has("hazardshots") or args.has("messshots"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 
@@ -126,15 +130,16 @@ func _setup_input() -> void:
 		"dive": [KEY_F],
 		"slide": [KEY_C, KEY_CTRL],
 		"brace": [KEY_Q],
+		"throw": [KEY_R, MOUSE_BUTTON_LEFT],
 	}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
 		InputMap.add_action(action)
 		for k in keys[action]:
-			if k == MOUSE_BUTTON_RIGHT:
+			if k == MOUSE_BUTTON_RIGHT or k == MOUSE_BUTTON_LEFT:
 				var mb := InputEventMouseButton.new()
-				mb.button_index = MOUSE_BUTTON_RIGHT
+				mb.button_index = k
 				InputMap.action_add_event(action, mb)
 			else:
 				var ev := InputEventKey.new()

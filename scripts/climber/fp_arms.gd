@@ -105,6 +105,20 @@ func _process(delta: float) -> void:
 			want = to_rig * (mate.global_position + Vector3.UP * 0.25 + mate.global_basis.x * side * 0.12)
 			curl = 0.85
 			world = true
+		elif p.carrying:
+			# A mate overhead: arms straight up, hands flat under them.
+			want = Vector3(side * 0.28, 0.32, -0.12)
+			fwd = Vector3(-side * 0.3, 0.2, -1.0)
+			up = Vector3(0, -1.0, 0.1)                 # palms up
+			curl = 0.55
+			speed = 12.0
+		elif p.held_ball >= 0:
+			# Hugging a beach ball out in front.
+			want = Vector3(side * (Props.RADIUS + 0.02), -0.47, -0.66)
+			fwd = Vector3(-side * 0.25, 0.1, -1.0)
+			up = Vector3(side, 0.2, 0.0)               # palms in, on the ball
+			curl = 0.3
+			thumb = 0.2
 		elif p.grab_held and not p.exhausted:
 			if target:
 				# Reaching for it.

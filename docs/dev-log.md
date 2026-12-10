@@ -259,3 +259,21 @@
   left = "Wipeout! Back to the checkpoint" (teleport to the team checkpoint). FALL_LIMIT stays.
 - Teleport also clears the knock cooldown (a respawn shouldn't carry a hit's immunity).
 - Selftest: knocked off an open edge → wipeout → back at the checkpoint.
+
+## 2026-12-10 — 0.13 Messing about: carry and throw mates, beach balls
+- Player: Flag.CARRYING / CARRIED. E on flat ground lifts the nearest standing teammate in front
+  (or the nearest free beach ball, whichever is closer). Carried climbers ride 2 m up (above the
+  carrier's eyes) and jump to wriggle free; the carrier drops them the moment their CARRIED flag
+  goes (or if they never say yes). Throw = left-click / R (`throw` action; left mouse added to
+  the input setup): THROW_SPEED 9 forwards + 5 up. E again puts them down gently.
+- The E press also counts for a few frames after the floor contact flickers (standing still,
+  is_on_floor() can drop for a frame and swallow the press).
+- `scripts/game/props.gd` (Run/Props): beach balls (r 0.32) as RigidBody3Ds on the host, frozen
+  copies gliding to 10 Hz snapshots elsewhere. Hold / throw are request → host check → `_ev_*`;
+  holders in `Run.state_text()`. A thrown ball over 5 m/s that touches a climber (not the
+  thrower) bonks them via `_bonked` on their owner. Balls that fall off the course come back.
+- Looks: FP arms go up under a carried mate and hug a held ball; ClimberBody raises its arms
+  when carrying, hugs a ball, and lies flat overhead when carried.
+- `--messshots=DIR`: lift / throw / ball shots with stand-in mates, ~1 min.
+- Tests: selftest (+ lift, throw, wriggle free, pick up a ball, bonk a mate), net test (+ the
+  client picks up a ball, throws it and bonks the host; states agree), maptest. All PASS.
