@@ -199,3 +199,11 @@
   head), sway walking, breathe standing, come up open (palms forward) whenever E is held,
   palms out when flailing. Shoulders further out / back so the arms don't fill the corners.
 - `--armshots=DIR` (scripts/tests/arm_shots.gd): six first-person pose screenshots in ~1 min.
+
+## 2026-12-10 — 0.9.2 Smoother hands, wider apart
+- Playtest: hands turned in, too close together, and looked like a kit of shapes.
+- `fuse()` in build_climber.py: voxel remesh (2.8 mm) melts the hand's tubes and balls into one
+  surface, a smooth pass blends the joins (knuckles, fingers into the palm), decimate to ~5k
+  tris. Thumb sits nearer the plane of the palm; gripping thumb wraps less.
+- Arms: shoulders and hands further apart (rest ±0.33, grabby ±0.3, hanging hands 0.6 m apart
+  on the line), fingers straight ahead instead of turned in, grabby palms square on.

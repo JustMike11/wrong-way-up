@@ -68,6 +68,7 @@ def chain(root, way, curl_axis, lengths, radii, curls, mat):
         at = at + d * length
         pts.append(at.copy())
     r0, r1 = radii
+    r0, r1 = r0 * 1.12, r1 * 1.12   # smoothing (see fuse) slims them a touch
     rs = [r0 + (r1 - r0) * i / (len(pts) - 1) for i in range(len(pts))]
     kit.tube(pts, rs, mat, sides=10, smooth=70)
     for p, r in zip(pts, rs):
@@ -90,7 +91,9 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False):
         chain(k, way, axis, [l * S for l in lengths], [r * S for r in radii], finger_curl, mat)
     # Thumb: from the heel of the hand, out and forward, curling across the palm.
     root = to_ours(THUMB_ROOT)
-    way = to_ours(THUMB_WAY).normalized()
+    way = to_ours(THUMB_WAY)
+    way.z *= 0.3   # nearer the plane of the palm: Ferrymen's tucks under for its rig's pose
+    way = way.normalized()
     curl_axis = way.cross(Vector((0, 0, -1))).normalized()
     chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S, THUMB_RADII[2] * S], thumb_curl, mat)
     if left:
@@ -101,11 +104,42 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False):
         flip = Matrix.Scale(-1, 4, (1, 0, 0))
         for part in kit._parts:
             part.matrix_world = flip @ part.matrix_world
-    return kit.finish(name)
+    return fuse(kit.finish(name))
+
+
+def fuse(obj, voxel=0.0028, smooth=12, tris=5000):
+    """Melt a model built from parts (tubes, balls) into one organic surface, like a sculpt:
+    a voxel remesh joins everything where it overlaps, smoothing blends the joins (knuckles,
+    the fingers into the palm), and a decimate brings it back to a game-sized mesh."""
+    import bpy
+    rem = obj.modifiers.new("fuse", "REMESH")
+    rem.mode = "VOXEL"
+    rem.voxel_size = voxel
+    rem.use_smooth_shade = True
+    sm = obj.modifiers.new("blend", "SMOOTH")
+    sm.factor = 0.8
+    sm.iterations = smooth
+    dec = obj.modifiers.new("trim", "DECIMATE")
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    faces = len(obj.evaluated_get(depsgraph).data.polygons)
+    obj.modifiers.remove(dec)
+    if faces > tris:
+        dec = obj.modifiers.new("trim", "DECIMATE")
+        dec.ratio = tris / faces
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
+    obj.modifiers.clear()
+    old = obj.data
+    obj.data = mesh
+    bpy.data.meshes.remove(old)
+    mesh.shade_smooth()
+    if not mesh.materials:
+        mesh.materials.append(skin())
+    return obj
 
 
 OPEN = ((10, 12, 8), (5, 10, 10), 1.15)      # reaching: fingers out, a little spread
-GRIP = ((75, 85, 60), (25, 45, 40), 1.0)      # holding on: fingers hooked right round
+GRIP = ((75, 85, 60), (20, 30, 25), 1.0)      # holding on: fingers hooked right round
 
 
 def hand_open_r():

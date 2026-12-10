@@ -9,7 +9,7 @@ extends Node3D
 ## on (where it really is), come up open whenever you hold E, paw at the slide when you
 ## scramble, flail when you slide, and rest on your knees when you brace.
 
-const SHOULDER := Vector3(0.26, -0.36, 0.16)  ## rig space; x mirrored for the left
+const SHOULDER := Vector3(0.3, -0.36, 0.16)   ## rig space; x mirrored for the left
 const ARM_A := 0.3
 const ARM_B := 0.28
 const REACH := 0.56                           ## furthest a hand gets from its shoulder
@@ -83,8 +83,8 @@ func _process(delta: float) -> void:
 		var side := -1.0 if i == 0 else 1.0
 		var want := _rest(side)
 		var grip := false
-		var fwd := Vector3(-side * 0.25, -0.2, -1.0)   # fingers ahead, turned in a touch
-		var up := Vector3(side * 0.25, 1.0, 0.0)       # back of the hand up, rolled out a little
+		var fwd := Vector3(-side * 0.04, -0.2, -1.0)   # fingers ahead
+		var up := Vector3(side * 0.12, 1.0, 0.0)       # back of the hand up, rolled out a touch
 		var world := false                             # target is a place in the world (no trail)
 		var speed := HAND_SPEED
 		var line := p.hanging
@@ -108,12 +108,12 @@ func _process(delta: float) -> void:
 				world = true
 			else:
 				# Grabby hands: up and open, ready.
-				want = Vector3(side * 0.22, -0.12, -0.5)
-			fwd = Vector3(-side * 0.15, 0.35, -1.0)
-			up = Vector3(side * 0.6, 0.4, 0.6)       # palms turned forward to grab
+				want = Vector3(side * 0.3, -0.12, -0.5)
+			fwd = Vector3(side * 0.04, 0.35, -1.0)
+			up = Vector3(side * 0.12, 0.45, 0.9)      # palms forward, square on, to grab
 			speed = 14.0
 		elif p.bracing:
-			want = Vector3(side * 0.2, -0.5, -0.36)
+			want = Vector3(side * 0.26, -0.5, -0.36)
 			fwd = Vector3(-side * 0.2, -1.0, -0.4)
 			grip = true
 		elif p.sliding or p.diving or not on_floor:
@@ -126,8 +126,8 @@ func _process(delta: float) -> void:
 		elif p.scramble_held and p.input_dir.y > 0.1 and p.slope_deg > Player.STEEP_DEG:
 			# Hand over hand up the slide: reach high, slap down, drag back.
 			var s := _phase * 1.3 + (PI if side > 0 else 0.0)
-			want = Vector3(side * 0.24, -0.3 + 0.12 * sin(s), -0.48 - 0.14 * cos(s))
-			fwd = Vector3(-side * 0.15, -0.6, -1.0)
+			want = Vector3(side * 0.3, -0.3 + 0.12 * sin(s), -0.48 - 0.14 * cos(s))
+			fwd = Vector3(-side * 0.03, -0.6, -1.0)
 			grip = sin(s) < -0.3
 			speed = 16.0
 		# Weight and bounce (not for hands holding something in the world).
@@ -148,8 +148,8 @@ func _process(delta: float) -> void:
 ## The point on `line` for this hand (rig space): of the two either side of `offset`, the one
 ## on this hand's side (a line's axis can run either way; crossed arms fill the screen).
 func _on_side(to_rig: Transform3D, line: GrabLine, offset: float, side: float, lift: Vector3) -> Vector3:
-	var a := to_rig * (line.point(offset - 0.22) + lift)
-	var b := to_rig * (line.point(offset + 0.22) + lift)
+	var a := to_rig * (line.point(offset - 0.3) + lift)
+	var b := to_rig * (line.point(offset + 0.3) + lift)
 	if a.x > b.x:
 		var t := a
 		a = b
@@ -163,6 +163,6 @@ func _rest(side: float) -> Vector3:
 	var step := _phase * 2.0 + (PI if side > 0 else 0.0)
 	var walk := clampf(Vector2(p.velocity.x, p.velocity.z).length() / Player.WALK_SPEED, 0.0, 1.0)
 	var breathe := 0.006 * sin(_t * 1.7)
-	return Vector3(side * (0.27 + 0.01 * walk * sin(step)),
+	return Vector3(side * (0.33 + 0.01 * walk * sin(step)),
 		-0.31 + breathe + 0.025 * walk * absf(sin(step)),
 		-0.46 - 0.04 * walk * cos(step))
