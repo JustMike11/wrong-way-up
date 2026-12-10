@@ -76,26 +76,27 @@ def chain(root, way, curl_axis, lengths, radii, curls, mat):
     return pts
 
 
-def hand(name, finger_curl, thumb_curl, spread=1.0, left=False):
-    mat = skin()
+def hand(name, finger_curl, thumb_curl, spread=1.0, left=False, fat=1.0, mat=None):
+    """A hand (or, `fat` and a glove material, a gloved hand), fused into one surface."""
+    mat = mat or skin()
     # Palm: a rounded slab from the wrist to over the knuckles, and the wrist.
-    ellipsoid((0, -PALM_END * S * 0.55, 0), (PALM_HALF_WIDE * S * 1.05, PALM_END * S * 0.62, PALM_HALF_THICK * S * 1.1), mat,
+    ellipsoid((0, -PALM_END * S * 0.55, 0), (PALM_HALF_WIDE * S * 1.05 * fat, PALM_END * S * 0.62, PALM_HALF_THICK * S * 1.1 * fat), mat,
               segments=24, rows=12)
-    kit.tube([(0, 0.04, 0), (0, -0.03, 0)], [0.05 * S * 1.1, 0.06 * S], mat, sides=16)
+    kit.tube([(0, 0.04, 0), (0, -0.03, 0)], [0.05 * S * 1.1 * fat, 0.06 * S * fat], mat, sides=16)
     # Fingers curl towards the palm (down, -Z): rotate about +X (fingers along -Y).
     axis = Vector((1, 0, 0))
     for fname, (knuckle, lengths, radii) in FINGERS.items():
         k = to_ours(knuckle)
         k.x *= spread
         way = Vector((k.x * 0.25 * (spread - 1.0), -1, 0))
-        chain(k, way, axis, [l * S for l in lengths], [r * S for r in radii], finger_curl, mat)
+        chain(k, way, axis, [l * S for l in lengths], [r * S * fat for r in radii], finger_curl, mat)
     # Thumb: from the heel of the hand, out and forward, curling across the palm.
     root = to_ours(THUMB_ROOT)
     way = to_ours(THUMB_WAY)
     way.z *= 0.3   # nearer the plane of the palm: Ferrymen's tucks under for its rig's pose
     way = way.normalized()
     curl_axis = way.cross(Vector((0, 0, -1))).normalized()
-    chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S, THUMB_RADII[2] * S], thumb_curl, mat)
+    chain(root, way, curl_axis, [l * S for l in THUMB_SEGMENTS], [THUMB_RADII[0] * S * fat, THUMB_RADII[2] * S * fat], thumb_curl, mat)
     if left:
         # The left hand is the mirror image (built mirrored, rather than mirrored in the game,
         # where a negative scale renders it inside out). finish() flips the normals back.
@@ -105,6 +106,32 @@ def hand(name, finger_curl, thumb_curl, spread=1.0, left=False):
         for part in kit._parts:
             part.matrix_world = flip @ part.matrix_world
     return fuse(kit.finish(name))
+
+
+GLOVE_FAT = 1.25
+
+
+def glove(name, pose, left=False):
+    """A chunky rubber grip glove: the hand, fatter, in the player's colour (MAT-tint_glove),
+    with a dark grippy palm (faces turned towards the palm) and a white cuff at the wrist
+    (a second node). Returns [glove, cuff]."""
+    finger_curl, thumb_curl, spread = pose
+    body = kit.material("MAT-tint_glove", TINT, roughness=0.5)
+    obj = hand(name, finger_curl, thumb_curl, spread, left=left, fat=GLOVE_FAT, mat=body)
+    palm = kit.material("MAT-glove_palm", (0.1, 0.1, 0.12), roughness=0.95)
+    mesh = obj.data
+    mesh.materials.append(palm)
+    for poly in mesh.polygons:
+        # Palm side (down), past the wrist: the grippy rubber.
+        if poly.normal.z < -0.35 and poly.center.y < -0.025:
+            poly.material_index = 1
+    cuff_mat = kit.material("MAT-glove_cuff", WHITE, roughness=0.8)
+    r = 0.05 * S * 1.1 * GLOVE_FAT
+    cuff = kit.lathe([(0.0, 0.0), (r * 1.18, 0.0), (r * 1.12, 0.02), (r * 1.06, 0.05), (0.0, 0.05)], cuff_mat,
+                     segments=24, smooth=50)
+    cuff.rotation_euler = (math.pi / 2, 0, 0)
+    cuff.location = (0, 0.04, 0)
+    return [obj, kit.finish(name + "_cuff")]
 
 
 def fuse(obj, voxel=0.0028, smooth=12, tris=5000):
@@ -142,6 +169,22 @@ OPEN = ((10, 12, 8), (5, 10, 10), 1.15)      # reaching: fingers out, a little s
 GRIP = ((75, 85, 60), (20, 30, 25), 1.0)      # holding on: fingers hooked right round
 
 
+def glove_open_r():
+    return glove("glove_open_r", OPEN)
+
+
+def glove_grip_r():
+    return glove("glove_grip_r", GRIP)
+
+
+def glove_open_l():
+    return glove("glove_open_l", OPEN, left=True)
+
+
+def glove_grip_l():
+    return glove("glove_grip_l", GRIP, left=True)
+
+
 def hand_open_r():
     return hand("hand_open_r", *OPEN)
 
@@ -173,14 +216,30 @@ def limb(name, length, r_top, r_mid, r_end, bands=()):
     return kit.finish(name)
 
 
+def sleeve(name, length, r_top, r_mid, r_end, rib=False):
+    """A limb segment in a long rash-vest sleeve (MAT-tint_vest), with a ribbed cuff at the end
+    for the forearm. Only sleeves show in first person: no joins between bare skin pieces."""
+    vest = kit.material("MAT-tint_vest", TINT, roughness=0.6)
+    prof = [(0.0, 0.0), (r_top * 0.85, 0.0), (r_top, length * 0.08), (r_mid, length * 0.5), (r_end, length * 0.9),
+            (r_end * 0.85, length), (0.0, length)]
+    obj = kit.lathe(prof, vest, segments=24, smooth=60)
+    obj.rotation_euler = (math.pi / 2, 0, 0)
+    if rib:
+        ribbed = kit.material("MAT-tint_vest_rib", TINT, roughness=0.8)
+        for k in range(3):
+            z0 = length * 0.84 + k * 0.012
+            band = kit.lathe([(0.0, z0), (r_end + 0.005, z0), (r_end + 0.005, z0 + 0.007), (0.0, z0 + 0.007)], ribbed,
+                             segments=24, smooth=60)
+            band.rotation_euler = (math.pi / 2, 0, 0)
+    return kit.finish(name)
+
+
 def upper_arm():
-    vest = kit.material("MAT-tint_vest", TINT, roughness=0.55)
-    return limb("upper_arm", 0.3, 0.06, 0.055, 0.045, bands=[(0.0, 0.09, 0.012, vest)])
+    return sleeve("upper_arm", 0.3, 0.066, 0.06, 0.052)
 
 
 def forearm():
-    band = kit.material("MAT-sweatband", WHITE, roughness=0.9)
-    return limb("forearm", 0.27, 0.046, 0.05, 0.036, bands=[(0.19, 0.245, 0.006, band)])
+    return sleeve("forearm", 0.27, 0.054, 0.055, 0.046, rib=True)
 
 
 def thigh():
@@ -234,6 +293,10 @@ def body():
 
 
 BUILDERS = {
+    "glove_open_r": glove_open_r,
+    "glove_grip_r": glove_grip_r,
+    "glove_open_l": glove_open_l,
+    "glove_grip_l": glove_grip_l,
     "hand_open_r": hand_open_r,
     "hand_grip_r": hand_grip_r,
     "hand_open_l": hand_open_l,

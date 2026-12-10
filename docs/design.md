@@ -41,8 +41,10 @@ different giant slide.
 - **Surfaces** are how slippery the slide is: wet (the slide), ice (faster), slime (nothing to
   hold: slide only), grip pads (footing). No wet / dry meter.
 - **Moves**: walk / scramble, jump, dive, grab, brace, let go, slide on purpose.
-- **First person like PEAK:** you see your arms and hands reach for holds, grip ridges and
-  ledges, paw at the slide, flail when you slip. Hanging, your view drops below your hands.
+- **First person like PEAK:** you see your arms (long rash-vest sleeves) and chunky rubber grip
+  gloves in your colour reach for holds, grip ridges and ledges, paw at the slide, flail when
+  you slip. Hanging, your view drops below your hands. Later: a rigged hand whose fingers curl
+  smoothly round what they hold.
 - Teammates are cartoon swimmers (rash vest and swim cap in their colour, goggles) whose limbs
   follow what they're doing. Later: a floppier active ragdoll for wipeouts.
 

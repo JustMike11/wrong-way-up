@@ -207,3 +207,12 @@
   tris. Thumb sits nearer the plane of the palm; gripping thumb wraps less.
 - Arms: shoulders and hands further apart (rest ±0.33, grabby ±0.3, hanging hands 0.6 m apart
   on the line), fingers straight ahead instead of turned in, grabby palms square on.
+
+## 2026-12-10 — 0.9.3 Grip gloves and long sleeves
+- Playtest: bare hands still looked off. Gloves (the usual first-person fix, and on theme for
+  holding onto a wet slide) + long sleeves (no joins between arm pieces show).
+- `glove()` in build_climber.py: the fused hand, 25% fatter, in MAT-tint_glove (player colour),
+  palm-facing faces past the wrist in dark grip rubber, and a white cuff (second node).
+  glove_open/grip_r/l; Climber.hands uses them (bare hand_* models kept).
+- upper_arm / forearm are now rash-vest sleeves (forearm with a ribbed cuff).
+- Climber.tint: gloves and cap in the player's colour, vest and sleeves 30% darker.

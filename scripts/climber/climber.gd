@@ -12,7 +12,8 @@ static func model(name: String) -> Node3D:
 	return (load(path) as PackedScene).instantiate() as Node3D
 
 
-## Recolour every MAT-tint_* material under `root` (vest, cap) to `colour`.
+## Recolour every MAT-tint_* material under `root` in the player's colour: gloves and cap in
+## the colour itself, the rash vest and its sleeves a darker shade (so gloves stand out).
 static func tint(root: Node, colour: Color) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -20,7 +21,7 @@ static func tint(root: Node, colour: Color) -> void:
 			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat and mat.resource_name.begins_with("MAT-tint"):
 				var t := mat.duplicate() as StandardMaterial3D
-				t.albedo_color = colour
+				t.albedo_color = colour.darkened(0.3) if "vest" in mat.resource_name else colour
 				m.set_surface_override_material(i, t)
 
 
@@ -34,7 +35,7 @@ static func no_shadows(root: Node) -> void:
 ## back of the hand +Y. Returns [open, grip].
 static func hands(parent: Node3D, right: bool) -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	for n in ["hand_open", "hand_grip"]:
+	for n in ["glove_open", "glove_grip"]:
 		var h := model(n + ("_r" if right else "_l"))
 		if h == null:
 			h = Node3D.new()
